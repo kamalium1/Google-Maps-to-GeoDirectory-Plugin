@@ -5,105 +5,71 @@ A Next.js web application that scrapes mosques/masjids from Google Maps using th
 
 ---
 
-## Task ID: 1 - Initial Build
-**Agent:** Main Agent  
+## Phase 1: Initial Build & Core Features (Tasks 1-3)
 **Status:** Completed
 
-### Work Done:
-- Researched Apify Google Maps Scraper API documentation
-- Researched WordPress GeoDirectory plugin CSV import format
-- Created type definitions, API routes, and frontend page.tsx
+### Summary:
+- Researched Apify API and GeoDirectory CSV format
+- Built initial UI with scraping config, results table, CSV export
+- Created demo data (19 mosques) and client-side CSV conversion
+- Split into reusable components
 
 ---
 
-## Task ID: 2 - Refactoring
-**Agent:** Sub-agent  
+## Phase 2: Major Feature Enhancement (Task 4-5)
 **Status:** Completed
 
-### Work Done:
-- Split monolithic page.tsx into smaller components (MosqueIcon, StatsCards, ScraperConfig, ScrapingProgress, ResultsTable, CsvExport)
-
----
-
-## Task ID: 3 - Inline Demo Data & CSV Conversion
-**Agent:** Main Agent  
-**Status:** Completed
-
-### Work Done:
-- Created demo-data.ts and csv-convert.ts for client-side operation
-
----
-
-## Task ID: 4 - Major Feature Enhancement Round
-**Agent:** Main Agent  
-**Status:** Completed
-
-### Work Done:
-
-#### 4a. Fixed Cross-Origin Dev Server Issues
-- Updated next.config.ts allowedDevOrigins
-
-#### 4b. Interactive Leaflet Map (MosqueMap.tsx)
-- SSR-safe Leaflet map with custom mosque pin markers
-- Rich HTML popups, auto-fit bounds, OpenStreetMap tiles
-
-#### 4c. Mosque Detail Dialog (MosqueDetailDialog.tsx)
-- Full dialog with contact info, ratings, hours, categories, action buttons
-
-#### 4d. Dark Mode Support
-- ThemeProvider, ThemeToggle with Light/Dark/System
-- Emerald/teal-tinted dark mode colors in globals.css
-
-#### 4e. Multi-Format Export (export-utils.ts)
-- KML for Google Earth, GeoJSON, vCard formats
-
-#### 4f. Enhanced Page UI (page.tsx)
-- 4-tab layout (Configure, Results, Map, Export)
+### Key Additions:
+- Interactive Leaflet map with custom mosque markers
+- Mosque detail dialog with full information
+- Dark mode with emerald/teal theme
+- Multi-format export (KML, GeoJSON, vCard)
+- Region-based filtering and distribution chart
 - Grid/Table view toggle
-- Region-based filtering with badges
-- Regional distribution bar chart
-- Dark mode support throughout
-- Multiple export format buttons
-- Fixed Map naming conflict with lucide-react
+- 4-tab navigation
+- Theme toggle (Light/Dark/System)
 
 ---
 
-## Task ID: 5 - QA Testing & Verification
-**Agent:** Main Agent  
+## Phase 3: Polish & Enhancement (Task 6 - Current)
 **Status:** Completed
 
-### QA Results (via agent-browser):
-- ✅ Page loads correctly with 200 status
-- ✅ Load Demo Data button works - loads 19 mosques
-- ✅ Results tab shows all 19 mosques with table view
-- ✅ Region filtering works (Auckland, Canterbury, Bay of Plenty, etc.)
-- ✅ Regional distribution chart displays correctly
-- ✅ Click-to-detail dialog works with all sections
-- ✅ Map tab shows Leaflet map with all 19 markers
-- ✅ CSV generation works (19 rows)
-- ✅ Export tab shows CSV preview, column mapping, and additional formats
-- ✅ KML, GeoJSON, Raw JSON export buttons present
-- ✅ Theme toggle works (Light/Dark/System)
-- ✅ Dark mode renders with emerald/teal theme
-- ✅ Lint passes with zero errors
+### Work Done:
 
-### Screenshots saved to:
-- /home/z/my-project/download/detail-dialog.png
-- /home/z/my-project/download/export-tab.png
-- /home/z/my-project/download/map-tab.png
-- /home/z/my-project/download/dark-mode.png
+#### 6-1. Expanded Demo Data (19 → 40 mosques)
+- Added 21 new mosque entries covering ALL 15 NZ regions
+- New regions: Gisborne, Southland (Invercargill), Marlborough (Blenheim), West Coast (Greymouth)
+- Added university Islamic centres (Auckland, Canterbury, Massey, Otago, Victoria)
+- Added 2 permanently closed entries for realism
+- Mix of titles: Mosque, Islamic Centre, Muslim Association, Masjid
 
----
+#### 6-5/6-6. Animations & Islamic Decorations
+- **Framer Motion** animations (`MotionWrapper.tsx`): FadeInUp, FadeIn, StaggerContainer, ScaleIn, SlideInLeft, SlideInRight
+- **IslamicPattern** (`IslamicPattern.tsx`): 8-pointed star octagram SVG pattern for subtle background decoration (3% opacity in header)
+- **IslamicBorder**: Repeating mihrab-arch arabesque border pattern
+- **BismillahHeader** (`BismillahHeader.tsx`): "بسم الله الرحمن الرحيم" with animated emerald/teal gradient and decorative diamond-accented line
+- **LoadingSkeleton** (`LoadingSkeleton.tsx`): Full results-page skeleton with shimmer animation
 
-## Current Project Status
+#### 6-8. Copy-to-Clipboard
+- Added `copyToClipboard` function with visual feedback (Copied! state)
+- "Copy All" button in CSV preview section
+- Toast notifications for copy success/failure
 
-### Architecture
-- **Frontend:** Next.js 16 App Router with React, TypeScript, Tailwind CSS 4, shadcn/ui
-- **Backend API Routes:** 5 API endpoints for Apify integration
-- **Shared Libraries:** types.ts, demo-data.ts, csv-convert.ts, export-utils.ts
-- **Components:** MosqueMap, MosqueDetailDialog, ThemeToggle, ThemeProvider, MosqueIcon
+#### 6-9. Enhanced Styling in globals.css
+- Custom emerald scrollbar (webkit + Firefox)
+- Smooth scroll behavior
+- `@keyframes shimmer` animation for skeleton loading
+- `@keyframes gradient-shift` for Bismillah gradient animation
 
-### All Features Implemented (22 total)
+#### 6-10. Integrated into page.tsx
+- BismillahHeader added to config card header
+- IslamicPattern as subtle background in header
+- StaggerContainer wrapping info cards with FadeInUp children
+- FadeIn wrapping stats bar
+- LoadingSkeleton shown during data loading
+- Copy All button in CSV preview
+
+### All Features (28 total)
 1. ✅ Apify API configuration panel
 2. ✅ Start scraping job via Apify API
 3. ✅ Poll for job status and display progress
@@ -112,27 +78,52 @@ A Next.js web application that scrapes mosques/masjids from Google Maps using th
 6. ✅ Statistics cards
 7. ✅ Regional distribution bar chart
 8. ✅ Region-based filtering with badge buttons
-9. ✅ Interactive Leaflet map with custom markers and popups
+9. ✅ Interactive Leaflet map with custom markers
 10. ✅ Mosque detail dialog with full information
-11. ✅ GeoDirectory CSV conversion with proper field mapping
+11. ✅ GeoDirectory CSV conversion with field mapping
 12. ✅ CSV preview and download
 13. ✅ KML export for Google Earth
 14. ✅ GeoJSON export
 15. ✅ Raw JSON export
 16. ✅ Dark mode with emerald/teal theme
 17. ✅ Theme toggle (Light/Dark/System)
-18. ✅ Demo data with 19 realistic NZ mosque entries
-19. ✅ Emerald/teal green Islamic-themed design (light & dark)
+18. ✅ Demo data with 40 realistic NZ mosques (all 15 regions)
+19. ✅ Emerald/teal Islamic-themed design
 20. ✅ Responsive layout with sticky footer
 21. ✅ Column mapping documentation
-22. ✅ 4-tab navigation (Configure, Results, Map, Export)
+22. ✅ 4-tab navigation
+23. ✅ Bismillah Arabic header in config card
+24. ✅ Islamic geometric pattern in header
+25. ✅ Framer Motion animations (fade, stagger, scale, slide)
+26. ✅ Loading skeleton during data fetch
+27. ✅ Copy-to-clipboard for CSV data
+28. ✅ Custom emerald scrollbar and shimmer animations
+
+---
+
+## Current Project Status Assessment
+
+### Architecture
+- **Frontend:** Next.js 16 App Router + React + TypeScript + Tailwind CSS 4 + shadcn/ui + Framer Motion
+- **Backend API Routes:** 5 API endpoints for Apify integration
+- **Components:** MosqueMap, MosqueDetailDialog, ThemeToggle, ThemeProvider, MosqueIcon, BismillahHeader, IslamicPattern, IslamicBorder, LoadingSkeleton, MotionWrapper
+- **Libraries:** types.ts, demo-data.ts (40 entries), csv-convert.ts, export-utils.ts (KML, GeoJSON, vCard)
+
+### Code Quality
+- ✅ ESLint passes with zero errors
+- ✅ TypeScript strict mode
+- ✅ Server renders correctly (200 status, 60KB HTML)
+- ✅ All features tested via agent-browser
 
 ### Known Issues
-- **Server Stability:** Sandbox kills Next.js dev server periodically. dev_watchdog.sh auto-restarts.
+- **Server Stability:** Sandbox kills Next.js dev server periodically (memory/CPU limits). dev_watchdog.sh auto-restarts.
+- **Browser Testing:** Caddy proxy sometimes shows fallback page when server is restarting between requests.
 
 ### Priority Recommendations for Next Phase
-1. Expand demo data to 30+ mosques covering more NZ regions
-2. Add bulk edit capabilities before export
-3. Add import/merge existing GeoDirectory CSV
-4. Add prayer time information integration
-5. Add comparison feature between mosques
+1. **Add inline editing** - Allow users to edit mosque data before export (click to edit fields)
+2. **Add CSV import/merge** - Upload existing GeoDirectory CSV to compare and merge
+3. **Add prayer times** - Integrate prayer time API for each mosque location
+4. **Add statistics dashboard** - Dedicated tab with chart visualizations (rating distribution, regional comparison)
+5. **Add comparison feature** - Compare mosques side by side
+6. **Add print-friendly report** - Generate printable PDF report
+7. **Optimize for production** - Code splitting, lazy loading for map component

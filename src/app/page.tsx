@@ -6,7 +6,7 @@ import {
   Play, Loader2, CheckCircle2, XCircle, AlertTriangle, Building2,
   FileDown, FileJson, ArrowUpDown, ChevronUp, ChevronDown, ExternalLink,
   RefreshCw, Zap, Database, Map as MapIcon, Info, X, Check, FileSpreadsheet,
-  Filter, BarChart3, LayoutGrid, List, Globe2, Sparkles
+  Filter, BarChart3, LayoutGrid, List, Globe2, Sparkles, Copy, ClipboardCheck
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -34,6 +34,10 @@ import { useToast } from '@/hooks/use-toast';
 import { MosqueMap } from '@/components/MosqueMap';
 import { MosqueDetailDialog } from '@/components/MosqueDetailDialog';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { BismillahHeader } from '@/components/BismillahHeader';
+import { IslamicPattern } from '@/components/IslamicPattern';
+import { FadeInUp, FadeIn, StaggerContainer, ScaleIn } from '@/components/MotionWrapper';
+import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { convertToGeoDirectoryCSV } from '@/lib/csv-convert';
 import { convertToKML, convertToGeoJSON } from '@/lib/export-utils';
 import type { ApifyPlaceResult, JobStatus, ScrapeConfig, ResultStats } from '@/lib/types';
@@ -103,6 +107,7 @@ export default function HomePage() {
   const [csvPreview, setCsvPreview] = useState('');
   const [csvRowCount, setCsvRowCount] = useState(0);
   const [activeTab, setActiveTab] = useState('config');
+  const [copiedField, setCopiedField] = useState<string | null>(null);
 
   // ---- Timer for elapsed time ----
   useEffect(() => {
@@ -422,6 +427,18 @@ export default function HomePage() {
     URL.revokeObjectURL(url);
   }, []);
 
+  // ---- Copy to Clipboard ----
+  const copyToClipboard = useCallback(async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedField(label);
+      toast({ title: 'Copied!', description: `${label} copied to clipboard` });
+      setTimeout(() => setCopiedField(null), 2000);
+    } catch {
+      toast({ title: 'Error', description: 'Failed to copy to clipboard', variant: 'destructive' });
+    }
+  }, [toast]);
+
   // ---- Download CSV ----
   const downloadCsv = useCallback(() => {
     if (!csvPreview) return;
@@ -489,8 +506,9 @@ export default function HomePage() {
     <TooltipProvider>
       <div className="min-h-screen flex flex-col bg-gradient-to-br from-emerald-50/40 via-white to-teal-50/30 dark:from-gray-950 dark:via-gray-900 dark:to-emerald-950/20">
         {/* ============ HEADER ============ */}
-        <header className="border-b bg-white/80 dark:bg-gray-900/80 backdrop-blur-md sticky top-0 z-50 shadow-sm">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
+        <header className="border-b bg-white/80 dark:bg-gray-900/80 backdrop-blur-md sticky top-0 z-50 shadow-sm relative overflow-hidden">
+          <IslamicPattern className="absolute inset-0 w-full h-full opacity-[0.03] pointer-events-none" />
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 relative">
             <div className="flex items-center gap-3">
               <div className="p-2 bg-gradient-to-br from-emerald-500 to-teal-600 rounded-xl text-white shadow-lg shadow-emerald-600/25 transition-transform hover:scale-105">
                 <MosqueIcon className="h-6 w-6" />
@@ -552,6 +570,7 @@ export default function HomePage() {
               {/* Configuration Panel */}
               <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm">
                 <CardHeader className="pb-4">
+                  <BismillahHeader className="mb-3" />
                   <div className="flex items-center gap-2">
                     <div className="p-1.5 bg-emerald-100 dark:bg-emerald-900/50 rounded-lg">
                       <Globe className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
@@ -801,29 +820,38 @@ export default function HomePage() {
 
               {/* Info Cards */}
               {jobStatus === 'idle' && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <StaggerContainer className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   {[
                     { icon: Search, color: 'emerald', title: '1. Configure', desc: 'Set your Apify token, search terms, and location' },
                     { icon: MapPin, color: 'teal', title: '2. Scrape', desc: 'Apify scrapes Google Maps for mosque data' },
                     { icon: FileDown, color: 'green', title: '3. Export', desc: 'Convert & download GeoDirectory CSV, KML, GeoJSON' },
                   ].map((step, i) => (
-                    <Card key={i} className="border-emerald-200/40 dark:border-emerald-800/30 shadow-sm hover:shadow-lg transition-all duration-300 hover:-translate-y-1 group cursor-default">
-                      <CardContent className="pt-6 text-center">
-                        <div className={`mx-auto mb-3 p-3 bg-${step.color}-100 dark:bg-${step.color}-900/30 rounded-xl w-fit transition-transform group-hover:scale-110`}>
-                          <step.icon className={`h-6 w-6 text-${step.color}-700 dark:text-${step.color}-400`} />
-                        </div>
-                        <h3 className="font-semibold text-sm">{step.title}</h3>
-                        <p className="text-xs text-muted-foreground mt-1">{step.desc}</p>
-                      </CardContent>
-                    </Card>
+                    <FadeInUp key={i} delay={i * 0.12}>
+                      <Card className="border-emerald-200/40 dark:border-emerald-800/30 shadow-sm hover:shadow-lg transition-all duration-300 hover:-translate-y-1 group cursor-default">
+                        <CardContent className="pt-6 text-center">
+                          <div className={`mx-auto mb-3 p-3 bg-${step.color}-100 dark:bg-${step.color}-900/30 rounded-xl w-fit transition-transform group-hover:scale-110`}>
+                            <step.icon className={`h-6 w-6 text-${step.color}-700 dark:text-${step.color}-400`} />
+                          </div>
+                          <h3 className="font-semibold text-sm">{step.title}</h3>
+                          <p className="text-xs text-muted-foreground mt-1">{step.desc}</p>
+                        </CardContent>
+                      </Card>
+                    </FadeInUp>
                   ))}
-                </div>
+                </StaggerContainer>
               )}
             </TabsContent>
 
             {/* ============ RESULTS TAB ============ */}
             <TabsContent value="results" className="space-y-6">
+              {jobStatus === 'running' && results.length === 0 ? (
+                <FadeIn>
+                  <LoadingSkeleton />
+                </FadeIn>
+              ) : (
+              <>
               {/* Stats Bar */}
+              <FadeIn>
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
                 {[
                   { label: 'Total Places', value: stats.total, color: 'emerald' },
@@ -842,7 +870,7 @@ export default function HomePage() {
                   </Card>
                 ))}
               </div>
-
+              </FadeIn>
               {/* Region Filter Bar */}
               {regionData.length > 1 && (
                 <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm">
@@ -1205,6 +1233,8 @@ export default function HomePage() {
                   })}
                 </div>
               )}
+              </>
+              )}
             </TabsContent>
 
             {/* ============ MAP TAB ============ */}
@@ -1362,8 +1392,24 @@ export default function HomePage() {
               {csvPreview && (
                 <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm">
                   <CardHeader className="pb-3">
-                    <CardTitle className="text-sm">CSV Preview</CardTitle>
-                    <CardDescription>First 10 rows of the generated CSV</CardDescription>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <CardTitle className="text-sm">CSV Preview</CardTitle>
+                        <CardDescription>First 10 rows of the generated CSV</CardDescription>
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => copyToClipboard(csvPreview, 'CSV Data')}
+                        className="gap-1.5 text-xs border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400"
+                      >
+                        {copiedField === 'CSV Data' ? (
+                          <><ClipboardCheck className="h-3.5 w-3.5" /> Copied!</>
+                        ) : (
+                          <><Copy className="h-3.5 w-3.5" /> Copy All</>
+                        )}
+                      </Button>
+                    </div>
                   </CardHeader>
                   <CardContent>
                     <ScrollArea className="h-96 w-full rounded-lg border bg-gray-50 dark:bg-gray-950">
