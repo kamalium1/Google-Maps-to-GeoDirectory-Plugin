@@ -233,3 +233,96 @@ html {
   background-clip: text;
   -webkit-text-fill-color: transparent;
 }
+
+/* ── Card hover glow effect ────────────────────────────────────── */
+
+.card-glow {
+  transition: all 0.3s ease;
+}
+
+.card-glow:hover {
+  box-shadow: 0 0 20px oklch(0.65 0.17 160 / 12%), 0 4px 12px oklch(0.65 0.12 160 / 8%);
+}
+
+:is(.dark) .card-glow:hover {
+  box-shadow: 0 0 24px oklch(0.55 0.14 160 / 15%), 0 4px 16px oklch(0.55 0.12 160 / 10%);
+}
+
+/* ── Pulse animation for active indicators ──────────────────────── */
+
+@keyframes emerald-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 oklch(0.65 0.17 160 / 40%);
+  }
+  50% {
+    box-shadow: 0 0 0 6px oklch(0.65 0.17 160 / 0%);
+  }
+}
+
+.emerald-pulse {
+  animation: emerald-pulse 2s ease-in-out infinite;
+}
+
+/* ── Tab transition animations ──────────────────────────────────── */
+
+[data-state="active"][role="tabpanel"] {
+  animation: tab-fade-in 0.3s ease-out;
+}
+
+@keyframes tab-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ── Row hover highlight effect ─────────────────────────────────── */
+
+.row-highlight {
+  position: relative;
+}
+
+.row-highlight::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: linear-gradient(to bottom, #047857, #0d9488);
+  border-radius: 0 2px 2px 0;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.row-highlight:hover::after {
+  opacity: 1;
+}
+
+:is(.dark) .row-highlight::after {
+  background: linear-gradient(to bottom, #34d399, #2dd4bf);
+}
+
+/* ── Gradient border effect ─────────────────────────────────────── */
+
+.gradient-border {
+  position: relative;
+  border: none !important;
+}
+
+.gradient-border::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(135deg, oklch(0.65 0.17 160 / 30%), oklch(0.60 0.14 180 / 20%), oklch(0.65 0.17 160 / 10%));
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}

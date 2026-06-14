@@ -7,7 +7,8 @@ import {
   FileDown, FileJson, ArrowUpDown, ChevronUp, ChevronDown, ExternalLink,
   RefreshCw, Zap, Database, Map as MapIcon, Info, X, Check, FileSpreadsheet,
   Filter, BarChart3, LayoutGrid, List, Globe2, Sparkles, Copy, ClipboardCheck,
-  ArrowLeftRight, Pencil, Save, XCircle as CancelIcon, Contact
+  ArrowLeftRight, Pencil, Save, XCircle as CancelIcon, Contact,
+  Upload, Printer, Shield, AlertCircle, CheckCircle, MapPinned, Users
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -42,6 +43,8 @@ import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { StatisticsDashboard } from '@/components/StatisticsDashboard';
 import { MosqueComparison } from '@/components/MosqueComparison';
 import { PrayerTimes } from '@/components/PrayerTimes';
+import { BulkEditDialog } from '@/components/BulkEditDialog';
+import { CsvImportMerge } from '@/components/CsvImportMerge';
 import { convertToGeoDirectoryCSV } from '@/lib/csv-convert';
 import { convertToKML, convertToGeoJSON, convertToVCard } from '@/lib/export-utils';
 import type { ApifyPlaceResult, JobStatus, ScrapeConfig, ResultStats } from '@/lib/types';
@@ -114,11 +117,20 @@ export default function HomePage() {
   const [editingCell, setEditingCell] = useState<{ index: number; field: string } | null>(null);
   const [editingValue, setEditingValue] = useState('');
 
+  // ---- Bulk Edit State ----
+  const [bulkEditOpen, setBulkEditOpen] = useState(false);
+
   // ---- CSV State ----
   const [csvPreview, setCsvPreview] = useState('');
   const [csvRowCount, setCsvRowCount] = useState(0);
   const [activeTab, setActiveTab] = useState('config');
   const [copiedField, setCopiedField] = useState<string | null>(null);
+
+  // ---- Data Validation State ----
+  const [showValidation, setShowValidation] = useState(false);
+
+  // ---- Import State ----
+  const [showImport, setShowImport] = useState(false);
 
   // ---- Timer for elapsed time ----
   useEffect(() => {
@@ -528,6 +540,105 @@ export default function HomePage() {
     toast({ title: 'Downloaded', description: 'vCard contacts file downloaded' });
   }, [results, selectedIndices, downloadFile, toast]);
 
+  // ---- Auto-generate CSV when Export tab opened ----
+  const handleTabChange = useCallback((tab: string) => {
+    setActiveTab(tab);
+    if (tab === 'csv' && results.length > 0 && !csvPreview) {
+      const indices = selectedIndices.size > 0 ? Array.from(selectedIndices) : results.map((_, i) => i);
+      const filteredResults = indices.map(i => results[i]).filter(Boolean);
+      const { csv, rowCount } = convertToGeoDirectoryCSV(filteredResults);
+      setCsvPreview(csv);
+      setCsvRowCount(rowCount);
+    }
+  }, [results, selectedIndices, csvPreview]);
+
+  // ---- Bulk Edit Handler ----
+  const handleBulkEdit = useCallback((field: string, value: string) => {
+    setResults((prev) => {
+      const next = [...prev];
+      selectedIndices.forEach((index) => {
+        const item = { ...next[index] };
+        if (field === 'phones') {
+          item.phones = [value];
+        } else {
+          (item as Record<string, unknown>)[field] = value;
+        }
+        next[index] = item;
+      });
+      return next;
+    });
+    setBulkEditOpen(false);
+    toast({ title: 'Bulk Updated', description: `${selectedIndices.size} entries updated` });
+  }, [selectedIndices, toast]);
+
+  // ---- Data Validation Helpers ----
+  const validateCoordinates = (place: ApifyPlaceResult): 'valid' | 'warning' | 'error' => {
+    if (!place.location) return 'error';
+    const { lat, lng } = place.location;
+    if (lat === 0 && lng === 0) return 'error';
+    if (lat < -47 || lat > -34 || lng < 166 || lng > 179) return 'warning'; // Outside NZ bounds
+    return 'valid';
+  };
+
+  const validatePhone = (place: ApifyPlaceResult): 'valid' | 'warning' | 'error' => {
+    if (!place.phones || place.phones.length === 0) return 'warning';
+    const phone = place.phones[0];
+    if (/^\+64/.test(phone)) return 'valid';
+    return 'warning';
+  };
+
+  const validateWebsite = (place: ApifyPlaceResult): 'valid' | 'warning' | 'error' => {
+    if (!place.website) return 'warning';
+    try { new URL(place.website); return 'valid'; } catch { return 'error'; }
+  };
+
+  // ---- Print Report ----
+  const printReport = useCallback(() => {
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) return;
+    const selectedData = selectedIndices.size > 0
+      ? Array.from(selectedIndices).map(i => results[i]).filter(Boolean)
+      : results;
+    const html = `<!DOCTYPE html>
+<html><head><title>NZ Mosques Report</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 20px; color: #1a1a1a; }
+  h1 { color: #047857; border-bottom: 2px solid #047857; padding-bottom: 8px; }
+  h2 { color: #0d9488; margin-top: 24px; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 12px; }
+  th { background: #ecfdf5; color: #047857; padding: 8px; text-align: left; border: 1px solid #d1fae5; }
+  td { padding: 6px 8px; border: 1px solid #e5e7eb; }
+  tr:nth-child(even) { background: #f9fafb; }
+  .stats { display: flex; gap: 24px; margin: 16px 0; }
+  .stat { text-align: center; }
+  .stat-value { font-size: 24px; font-weight: bold; color: #047857; }
+  .stat-label { font-size: 11px; color: #6b7280; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 600; }
+  .badge-open { background: #ecfdf5; color: #047857; }
+  .badge-closed { background: #fef2f2; color: #dc2626; }
+  .footer { margin-top: 32px; padding-top: 12px; border-top: 1px solid #e5e7eb; font-size: 11px; color: #9ca3af; }
+  @media print { body { margin: 0; } }
+</style></head><body>
+<h1>🕌 New Zealand Mosques & Islamic Centres Report</h1>
+<p>Generated: ${new Date().toLocaleDateString('en-NZ', { year: 'numeric', month: 'long', day: 'numeric' })} | Total: ${selectedData.length} places</p>
+<div class="stats">
+  <div class="stat"><div class="stat-value">${selectedData.length}</div><div class="stat-label">Total Places</div></div>
+  <div class="stat"><div class="stat-value">${selectedData.filter(r => r.totalScore !== null).length}</div><div class="stat-label">With Ratings</div></div>
+  <div class="stat"><div class="stat-value">${selectedData.filter(r => r.totalScore).length > 0 ? (selectedData.filter(r => r.totalScore).reduce((s,r) => s + (r.totalScore||0), 0) / selectedData.filter(r => r.totalScore).length).toFixed(1) : '0'}</div><div class="stat-label">Avg Rating</div></div>
+  <div class="stat"><div class="stat-value">${selectedData.filter(r => r.website).length}</div><div class="stat-label">With Website</div></div>
+  <div class="stat"><div class="stat-value">${selectedData.filter(r => r.phones?.length > 0).length}</div><div class="stat-label">With Phone</div></div>
+</div>
+<table>
+  <thead><tr><th>#</th><th>Name</th><th>City</th><th>Region</th><th>Rating</th><th>Phone</th><th>Status</th></tr></thead>
+  <tbody>${selectedData.map((r, i) => `<tr><td>${i+1}</td><td>${r.title||'—'}</td><td>${r.city||'—'}</td><td>${r.state||'—'}</td><td>${r.totalScore ?? '—'}</td><td>${r.phones?.[0]||'—'}</td><td><span class="badge ${r.permanentlyClosed ? 'badge-closed' : 'badge-open'}">${r.permanentlyClosed ? 'Closed' : r.temporarilyClosed ? 'Temp. Closed' : 'Open'}</span></td></tr>`).join('')}</tbody>
+</table>
+<div class="footer">NZ Mosques Scraper — Google Maps → GeoDirectory CSV | Generated with Apify</div>
+</body></html>`;
+    printWindow.document.write(html);
+    printWindow.document.close();
+    printWindow.print();
+  }, [results, selectedIndices]);
+
   // ---- Reset ----
   const resetAll = useCallback(() => {
     if (pollingRef.current) clearInterval(pollingRef.current);
@@ -544,6 +655,8 @@ export default function HomePage() {
     setCsvRowCount(0);
     setActiveTab('config');
     setSelectedRegion('all');
+    setShowValidation(false);
+    setShowImport(false);
   }, []);
 
   // ============================================================
@@ -555,9 +668,10 @@ export default function HomePage() {
         {/* ============ HEADER ============ */}
         <header className="border-b bg-white/80 dark:bg-gray-900/80 backdrop-blur-md sticky top-0 z-50 shadow-sm relative overflow-hidden">
           <IslamicPattern className="absolute inset-0 w-full h-full opacity-[0.03] pointer-events-none" />
+          <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-500" />
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 relative">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-gradient-to-br from-emerald-500 to-teal-600 rounded-xl text-white shadow-lg shadow-emerald-600/25 transition-transform hover:scale-105">
+              <div className="p-2 bg-gradient-to-br from-emerald-500 to-teal-600 rounded-xl text-white shadow-lg shadow-emerald-600/25 transition-transform hover:scale-105 hover:rotate-3">
                 <MosqueIcon className="h-6 w-6" />
               </div>
               <div>
@@ -587,7 +701,7 @@ export default function HomePage() {
 
         {/* ============ MAIN CONTENT ============ */}
         <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6">
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+          <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
             <TabsList className="grid w-full grid-cols-5 max-w-xl">
               <TabsTrigger value="config" className="gap-1.5">
                 <Search className="h-4 w-4" />
@@ -610,7 +724,7 @@ export default function HomePage() {
                 <MapIcon className="h-4 w-4" />
                 <span className="hidden sm:inline">Map</span>
               </TabsTrigger>
-              <TabsTrigger value="csv" className="gap-1.5" disabled={!csvPreview}>
+              <TabsTrigger value="csv" className="gap-1.5" disabled={results.length === 0}>
                 <FileDown className="h-4 w-4" />
                 <span className="hidden sm:inline">Export</span>
               </TabsTrigger>
@@ -1057,10 +1171,95 @@ export default function HomePage() {
                         <ArrowLeftRight className="h-3 w-3" />
                         Compare
                       </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setBulkEditOpen(true)}
+                        disabled={selectedIndices.size < 2}
+                        className="gap-1.5 text-xs border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30"
+                      >
+                        <Users className="h-3 w-3" />
+                        Bulk Edit
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setShowValidation(!showValidation)}
+                        className={`gap-1.5 text-xs ${showValidation ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-700' : 'border-gray-200 dark:border-gray-700'} hover:bg-emerald-50 dark:hover:bg-emerald-950/30`}
+                      >
+                        <Shield className="h-3 w-3" />
+                        {showValidation ? 'Hide Validation' : 'Validate'}
+                      </Button>
                     </div>
                   </div>
                 </CardContent>
               </Card>
+
+              {/* Data Validation Panel */}
+              {showValidation && (
+                <FadeIn>
+                  <Card className="border-amber-200/60 dark:border-amber-800/40 shadow-sm">
+                    <CardHeader className="pb-3">
+                      <div className="flex items-center gap-2">
+                        <Shield className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                        <CardTitle className="text-sm">Data Quality Validation</CardTitle>
+                      </div>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        {[
+                          {
+                            label: 'Coordinates',
+                            icon: MapPinned,
+                            valid: results.filter(r => validateCoordinates(r) === 'valid').length,
+                            warn: results.filter(r => validateCoordinates(r) === 'warning').length,
+                            err: results.filter(r => validateCoordinates(r) === 'error').length,
+                          },
+                          {
+                            label: 'Phone Numbers',
+                            icon: Phone,
+                            valid: results.filter(r => validatePhone(r) === 'valid').length,
+                            warn: results.filter(r => validatePhone(r) === 'warning').length,
+                            err: results.filter(r => validatePhone(r) === 'error').length,
+                          },
+                          {
+                            label: 'Websites',
+                            icon: Globe,
+                            valid: results.filter(r => validateWebsite(r) === 'valid').length,
+                            warn: results.filter(r => validateWebsite(r) === 'warning').length,
+                            err: results.filter(r => validateWebsite(r) === 'error').length,
+                          },
+                        ].map((metric, i) => (
+                          <div key={i} className="space-y-2 p-3 rounded-lg border bg-white dark:bg-gray-900">
+                            <div className="flex items-center gap-2">
+                              <metric.icon className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                              <span className="font-medium text-sm">{metric.label}</span>
+                            </div>
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-2">
+                                <CheckCircle className="h-3 w-3 text-emerald-500" />
+                                <span className="text-xs text-emerald-700 dark:text-emerald-400">{metric.valid} valid</span>
+                              </div>
+                              {metric.warn > 0 && (
+                                <div className="flex items-center gap-2">
+                                  <AlertCircle className="h-3 w-3 text-amber-500" />
+                                  <span className="text-xs text-amber-700 dark:text-amber-400">{metric.warn} warning{metric.warn > 1 ? 's' : ''}</span>
+                                </div>
+                              )}
+                              {metric.err > 0 && (
+                                <div className="flex items-center gap-2">
+                                  <XCircle className="h-3 w-3 text-red-500" />
+                                  <span className="text-xs text-red-700 dark:text-red-400">{metric.err} error{metric.err > 1 ? 's' : ''}</span>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+                </FadeIn>
+              )}
 
               {/* Results - Table View */}
               {viewMode === 'table' && (
@@ -1156,9 +1355,22 @@ export default function HomePage() {
                                     </div>
                                   </TableCell>
                                   <TableCell className="hidden md:table-cell">
-                                    <p className="text-xs text-muted-foreground max-w-[200px] truncate" title={place.address || ''}>
-                                      {place.address || '—'}
-                                    </p>
+                                    {editingCell?.index === originalIndex && editingCell?.field === 'address' ? (
+                                      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                                        <Input value={editingValue} onChange={(e) => setEditingValue(e.target.value)} className="h-7 text-xs w-40" autoFocus onKeyDown={(e) => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') cancelEdit(); }} />
+                                        <Button size="sm" variant="ghost" onClick={saveEdit} className="h-7 w-7 p-0"><Save className="h-3 w-3 text-emerald-600" /></Button>
+                                        <Button size="sm" variant="ghost" onClick={cancelEdit} className="h-7 w-7 p-0"><CancelIcon className="h-3 w-3 text-red-500" /></Button>
+                                      </div>
+                                    ) : (
+                                      <div className="flex items-center gap-1 group/address">
+                                        <p className="text-xs text-muted-foreground max-w-[200px] truncate" title={place.address || ''}>
+                                          {place.address || '—'}
+                                        </p>
+                                        <button onClick={(e) => { e.stopPropagation(); startEditing(originalIndex, 'address', place.address || ''); }} className="opacity-0 group-hover/address:opacity-100 transition-opacity shrink-0">
+                                          <Pencil className="h-3 w-3 text-muted-foreground hover:text-emerald-600" />
+                                        </button>
+                                      </div>
+                                    )}
                                   </TableCell>
                                   <TableCell>
                                     <div className="flex items-center gap-1">
@@ -1193,29 +1405,69 @@ export default function HomePage() {
                                     <span className="text-sm">{place.reviewsCount ?? '—'}</span>
                                   </TableCell>
                                   <TableCell className="hidden lg:table-cell">
-                                    {place.phones && place.phones.length > 0 ? (
-                                      <div className="flex items-center gap-1">
+                                    {editingCell?.index === originalIndex && editingCell?.field === 'phones' ? (
+                                      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                                        <Input value={editingValue} onChange={(e) => setEditingValue(e.target.value)} className="h-7 text-xs w-28" autoFocus onKeyDown={(e) => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') cancelEdit(); }} />
+                                        <Button size="sm" variant="ghost" onClick={saveEdit} className="h-7 w-7 p-0"><Save className="h-3 w-3 text-emerald-600" /></Button>
+                                        <Button size="sm" variant="ghost" onClick={cancelEdit} className="h-7 w-7 p-0"><CancelIcon className="h-3 w-3 text-red-500" /></Button>
+                                      </div>
+                                    ) : place.phones && place.phones.length > 0 ? (
+                                      <div className="flex items-center gap-1 group/phone">
                                         <Phone className="h-3 w-3 text-emerald-500" />
                                         <span className="text-xs">{place.phones[0]}</span>
+                                        {showValidation && (
+                                          validatePhone(place) === 'valid' ? <CheckCircle className="h-3 w-3 text-emerald-500" /> :
+                                          <AlertCircle className="h-3 w-3 text-amber-500" />
+                                        )}
+                                        <button onClick={(e) => { e.stopPropagation(); startEditing(originalIndex, 'phones', place.phones?.[0] || ''); }} className="opacity-0 group-hover/phone:opacity-100 transition-opacity">
+                                          <Pencil className="h-3 w-3 text-muted-foreground hover:text-emerald-600" />
+                                        </button>
                                       </div>
                                     ) : (
-                                      <span className="text-xs text-muted-foreground">—</span>
+                                      <div className="flex items-center gap-1 group/phone">
+                                        <span className="text-xs text-muted-foreground">—</span>
+                                        {showValidation && <AlertCircle className="h-3 w-3 text-amber-500" />}
+                                        <button onClick={(e) => { e.stopPropagation(); startEditing(originalIndex, 'phones', ''); }} className="opacity-0 group-hover/phone:opacity-100 transition-opacity">
+                                          <Pencil className="h-3 w-3 text-muted-foreground hover:text-emerald-600" />
+                                        </button>
+                                      </div>
                                     )}
                                   </TableCell>
                                   <TableCell className="hidden lg:table-cell">
-                                    {place.website ? (
-                                      <a
-                                        href={place.website}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 hover:underline"
-                                        onClick={(e) => e.stopPropagation()}
-                                      >
-                                        <Globe className="h-3 w-3" />
-                                        <span className="truncate max-w-[120px]">Visit</span>
-                                      </a>
+                                    {editingCell?.index === originalIndex && editingCell?.field === 'website' ? (
+                                      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                                        <Input value={editingValue} onChange={(e) => setEditingValue(e.target.value)} className="h-7 text-xs w-28" autoFocus onKeyDown={(e) => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') cancelEdit(); }} />
+                                        <Button size="sm" variant="ghost" onClick={saveEdit} className="h-7 w-7 p-0"><Save className="h-3 w-3 text-emerald-600" /></Button>
+                                        <Button size="sm" variant="ghost" onClick={cancelEdit} className="h-7 w-7 p-0"><CancelIcon className="h-3 w-3 text-red-500" /></Button>
+                                      </div>
+                                    ) : place.website ? (
+                                      <div className="flex items-center gap-1 group/web">
+                                        <a
+                                          href={place.website}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 hover:underline"
+                                          onClick={(e) => e.stopPropagation()}
+                                        >
+                                          <Globe className="h-3 w-3" />
+                                          <span className="truncate max-w-[80px]">Visit</span>
+                                        </a>
+                                        {showValidation && (
+                                          validateWebsite(place) === 'valid' ? <CheckCircle className="h-3 w-3 text-emerald-500" /> :
+                                          <XCircle className="h-3 w-3 text-red-500" />
+                                        )}
+                                        <button onClick={(e) => { e.stopPropagation(); startEditing(originalIndex, 'website', place.website || ''); }} className="opacity-0 group-hover/web:opacity-100 transition-opacity">
+                                          <Pencil className="h-3 w-3 text-muted-foreground hover:text-emerald-600" />
+                                        </button>
+                                      </div>
                                     ) : (
-                                      <span className="text-xs text-muted-foreground">—</span>
+                                      <div className="flex items-center gap-1 group/web">
+                                        <span className="text-xs text-muted-foreground">—</span>
+                                        {showValidation && <AlertCircle className="h-3 w-3 text-amber-500" />}
+                                        <button onClick={(e) => { e.stopPropagation(); startEditing(originalIndex, 'website', ''); }} className="opacity-0 group-hover/web:opacity-100 transition-opacity">
+                                          <Pencil className="h-3 w-3 text-muted-foreground hover:text-emerald-600" />
+                                        </button>
+                                      </div>
                                     )}
                                   </TableCell>
                                   <TableCell className="text-center">
@@ -1342,8 +1594,8 @@ export default function HomePage() {
               </FadeIn>
 
               {/* Quick Actions on Dashboard */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm hover:shadow-md transition-shadow cursor-pointer group" onClick={() => setComparisonOpen(true)}>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5 cursor-pointer group" onClick={() => setComparisonOpen(true)}>
                   <CardContent className="p-4 flex items-center gap-3">
                     <div className="p-2.5 bg-emerald-100 dark:bg-emerald-900/50 rounded-xl group-hover:bg-emerald-200 dark:group-hover:bg-emerald-800/60 transition-colors">
                       <ArrowLeftRight className="h-5 w-5 text-emerald-700 dark:text-emerald-400" />
@@ -1354,7 +1606,7 @@ export default function HomePage() {
                     </div>
                   </CardContent>
                 </Card>
-                <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm hover:shadow-md transition-shadow cursor-pointer group" onClick={() => setActiveTab('map')}>
+                <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5 cursor-pointer group" onClick={() => setActiveTab('map')}>
                   <CardContent className="p-4 flex items-center gap-3">
                     <div className="p-2.5 bg-teal-100 dark:bg-teal-900/50 rounded-xl group-hover:bg-teal-200 dark:group-hover:bg-teal-800/60 transition-colors">
                       <MapIcon className="h-5 w-5 text-teal-700 dark:text-teal-400" />
@@ -1365,7 +1617,7 @@ export default function HomePage() {
                     </div>
                   </CardContent>
                 </Card>
-                <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm hover:shadow-md transition-shadow cursor-pointer group" onClick={generateCsv}>
+                <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5 cursor-pointer group" onClick={generateCsv}>
                   <CardContent className="p-4 flex items-center gap-3">
                     <div className="p-2.5 bg-emerald-100 dark:bg-emerald-900/50 rounded-xl group-hover:bg-emerald-200 dark:group-hover:bg-emerald-800/60 transition-colors">
                       <FileDown className="h-5 w-5 text-emerald-700 dark:text-emerald-400" />
@@ -1373,6 +1625,17 @@ export default function HomePage() {
                     <div>
                       <p className="font-medium text-sm">Export Data</p>
                       <p className="text-xs text-muted-foreground">CSV, KML, GeoJSON, vCard</p>
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5 cursor-pointer group" onClick={printReport}>
+                  <CardContent className="p-4 flex items-center gap-3">
+                    <div className="p-2.5 bg-teal-100 dark:bg-teal-900/50 rounded-xl group-hover:bg-teal-200 dark:group-hover:bg-teal-800/60 transition-colors">
+                      <Printer className="h-5 w-5 text-teal-700 dark:text-teal-400" />
+                    </div>
+                    <div>
+                      <p className="font-medium text-sm">Print Report</p>
+                      <p className="text-xs text-muted-foreground">Formatted printable report</p>
                     </div>
                   </CardContent>
                 </Card>
@@ -1433,7 +1696,7 @@ export default function HomePage() {
                 <CardContent className="space-y-4">
                   <div className="flex items-center gap-3 flex-wrap">
                     <Badge variant="outline" className="border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30">
-                      {csvRowCount} Rows
+                      {csvRowCount || results.length} Rows
                     </Badge>
                     <Badge variant="outline" className="border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30">
                       16 Columns
@@ -1479,13 +1742,13 @@ export default function HomePage() {
 
                   {/* Download Buttons - Primary */}
                   <div className="flex flex-col sm:flex-row gap-3">
-                    <Button onClick={downloadCsv} className="flex-1 gap-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-lg shadow-emerald-600/20" size="lg">
+                    <Button onClick={downloadCsv} disabled={!csvPreview} className="flex-1 gap-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-lg shadow-emerald-600/20" size="lg">
                       <Download className="h-4 w-4" />
                       Download GeoDirectory CSV
                     </Button>
                     <Button onClick={generateCsv} variant="outline" className="flex-1 gap-2" size="lg">
                       <RefreshCw className="h-4 w-4" />
-                      Regenerate CSV
+                      {csvPreview ? 'Regenerate CSV' : 'Generate CSV'}
                     </Button>
                   </div>
 
@@ -1535,8 +1798,49 @@ export default function HomePage() {
                       KML for Google Earth • GeoJSON for GIS tools • JSON for developers • vCard for contacts
                     </p>
                   </div>
+
+                  <Separator />
+
+                  {/* Print & Import Actions */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <Button
+                      onClick={printReport}
+                      variant="outline"
+                      className="gap-2 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                      size="lg"
+                    >
+                      <Printer className="h-4 w-4" />
+                      Print Report
+                    </Button>
+                    <Button
+                      onClick={() => setShowImport(!showImport)}
+                      variant="outline"
+                      className={`gap-2 ${showImport ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-700' : 'border-amber-200 dark:border-amber-800'} text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30`}
+                      size="lg"
+                    >
+                      <Upload className="h-4 w-4" />
+                      {showImport ? 'Hide Import' : 'Import & Merge CSV'}
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
+
+              {/* CSV Import/Merge Section */}
+              {showImport && (
+                <FadeIn>
+                  <CsvImportMerge
+                    existingData={results}
+                    onMerge={(mergedData) => {
+                      setResults(mergedData);
+                      setSelectedIndices(new Set(mergedData.map((_, i) => i)));
+                      setCsvPreview('');
+                      setCsvRowCount(0);
+                      setShowImport(false);
+                      toast({ title: 'Data Merged', description: `${mergedData.length} total entries after merge` });
+                    }}
+                  />
+                </FadeIn>
+              )}
 
               {/* CSV Preview */}
               {csvPreview && (
@@ -1571,6 +1875,21 @@ export default function HomePage() {
                   </CardContent>
                 </Card>
               )}
+
+              {/* No CSV Generated Yet Message */}
+              {!csvPreview && results.length > 0 && (
+                <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm bg-emerald-50/30 dark:bg-emerald-950/20">
+                  <CardContent className="pt-6 text-center">
+                    <FileDown className="h-10 w-10 text-emerald-400 mx-auto mb-3" />
+                    <p className="font-medium text-sm">No CSV generated yet</p>
+                    <p className="text-xs text-muted-foreground mb-3">Click "Generate CSV" to create your GeoDirectory import file</p>
+                    <Button onClick={generateCsv} className="gap-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white">
+                      <FileDown className="h-4 w-4" />
+                      Generate CSV
+                    </Button>
+                  </CardContent>
+                </Card>
+              )}
             </TabsContent>
           </Tabs>
         </main>
@@ -1597,15 +1916,34 @@ export default function HomePage() {
           onOpenChange={setComparisonOpen}
         />
 
+        {/* ============ BULK EDIT DIALOG ============ */}
+        <BulkEditDialog
+          open={bulkEditOpen}
+          onOpenChange={setBulkEditOpen}
+          selectedCount={selectedIndices.size}
+          onApply={handleBulkEdit}
+        />
+
         {/* ============ FOOTER ============ */}
-        <footer className="border-t bg-white/80 dark:bg-gray-900/80 backdrop-blur-md mt-auto">
+        <footer className="border-t bg-white/80 dark:bg-gray-900/80 backdrop-blur-md mt-auto relative overflow-hidden">
+          <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-emerald-500/30 to-transparent" />
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
             <div className="flex flex-col sm:flex-row items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <MosqueIcon className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                <span>NZ Mosques Scraper</span>
+                <div className="p-1 bg-emerald-100 dark:bg-emerald-900/40 rounded-md">
+                  <MosqueIcon className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                </div>
+                <span className="font-medium">NZ Mosques Scraper</span>
                 <span className="text-muted-foreground/40">•</span>
                 <span>Google Maps → GeoDirectory CSV</span>
+                {results.length > 0 && (
+                  <>
+                    <span className="text-muted-foreground/40">•</span>
+                    <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400">
+                      {results.length} mosques loaded
+                    </Badge>
+                  </>
+                )}
               </div>
               <div className="flex items-center gap-4 text-xs text-muted-foreground">
                 <a

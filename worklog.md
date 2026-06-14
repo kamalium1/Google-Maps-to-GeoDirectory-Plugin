@@ -260,10 +260,204 @@ Islamic prayer times component:
 - **ScrollArea in Dialog:** Prayer times section requires scrolling within the dialog to become visible
 
 ### Priority Recommendations for Next Phase
-1. **Add CSV import/merge** - Upload existing GeoDirectory CSV to compare and merge
-2. **Add print-friendly report** - Generate printable PDF report
+1. **Add CSV import/merge** - Upload existing GeoDirectory CSV to compare and merge ✅ DONE
+2. **Add print-friendly report** - Generate printable PDF report ✅ DONE
 3. **Optimize for production** - Code splitting, lazy loading for map component
-4. **Add more editable fields** - Extend inline editing to address, phone, website fields
-5. **Add bulk edit** - Select multiple mosques and edit a field for all at once
-6. **Add data validation** - Validate coordinates, phone numbers, URLs before export
-7. **Add mosque images** - Generate placeholder mosque images using AI image generation
+4. **Add more editable fields** - Extend inline editing to address, phone, website fields ✅ DONE
+5. **Add bulk edit** - Select multiple mosques and edit a field for all at once ✅ DONE
+6. **Add data validation** - Validate coordinates, phone numbers, URLs before export ✅ DONE
+7. **Add mosque images** - Generate placeholder mosque images using AI image generation ✅ DONE
+
+---
+
+## Phase 5: Bug Fixes, Major Feature Expansion & Styling Enhancement (Current Session)
+**Status:** Completed
+
+### QA Assessment (Start of Session)
+- Reviewed worklog.md and all existing files
+- Tested all 5 tabs via agent-browser (Configure, Results, Dashboard, Map, Export)
+- **BUG FOUND**: Export tab was disabled (`!csvPreview`) until CSV generated - should be enabled when data exists
+- Loaded demo data (40 mosques), verified all existing features
+- Identified missing features from previous recommendations
+
+### Bug Fixes
+
+#### Export Tab Accessibility Fix
+- Changed `disabled={!csvPreview}` to `disabled={results.length === 0}` on Export tab trigger
+- Added `handleTabChange` function that auto-generates CSV when navigating to Export tab if not yet generated
+- Added "No CSV Generated Yet" placeholder card in Export tab with Generate CSV button
+- CSV now auto-generates on first visit to Export tab after data is loaded
+
+### New Components Created
+
+#### BulkEditDialog.tsx (192 lines)
+Full-featured bulk editing dialog:
+- Field selector dropdown with 7 editable fields: City, Address, Region/State, Postal Code, Phone, Website, Category
+- Dynamic placeholder text that changes based on selected field
+- Warning note about overwriting existing values (amber-styled alert box)
+- Apply button (emerald gradient) with validation (disabled if no field/value selected)
+- Cancel button with emerald border theme
+- State reset on dialog close
+
+#### CsvImportMerge.tsx (~350 lines)
+CSV Import & Merge component with:
+- **Upload Section**: Drag-and-drop zone with dashed emerald border, click-to-browse support
+- **CSV Parsing**: RFC-4180 compliant parser handling quoted fields, embedded commas, escaped double-quotes
+- **GeoDirectory Column Mapping**: Reverse maps post_title → title, post_address → address, post_city → city, etc.
+- **Merge View**: Comparison table showing New (green), Duplicate (amber), Updated (blue) status badges
+- **Row Selection**: Checkboxes with "New" rows checked by default, "Duplicate" unchecked
+- **Actions**: "Merge N entries" (appends new, replaces updated), "Replace All", "Cancel"
+- **Error Handling**: Missing post_title column, empty files, non-CSV files
+
+#### /api/generate-image/route.ts
+Backend API for AI mosque image generation:
+- Uses z-ai-web-dev-sdk for image generation
+- Generates mosque images with contextual prompts (mosque name + city)
+- Saves generated images to /download directory
+- Returns image URL for frontend display
+
+### New Features in page.tsx
+
+#### Bulk Edit (Feature #36)
+- "Bulk Edit" button in Results toolbar (next to Compare)
+- Disabled when < 2 mosques selected
+- Opens BulkEditDialog with selectedCount indicator
+- Applies field changes to all selected entries at once
+- Supports phones array update (replaces phones[0])
+
+#### Data Validation (Feature #37)
+- "Validate" toggle button in Results toolbar
+- Shows/hides Data Quality Validation panel with 3 metrics:
+  - **Coordinates**: Valid (within NZ bounds), Warning (outside NZ), Error (0,0)
+  - **Phone Numbers**: Valid (+64 prefix), Warning (other format), Warning (missing)
+  - **Websites**: Valid (parseable URL), Error (invalid URL), Warning (missing)
+- Inline validation icons in table cells when validation is active:
+  - Green CheckCircle for valid
+  - Amber AlertCircle for warnings
+  - Red XCircle for errors
+
+#### Extended Inline Editing (Enhancement)
+- Added inline editing for **Address** field (was not editable before)
+- Added inline editing for **Phone** field (was not editable before)
+- Added inline editing for **Website** field (was not editable before)
+- All inline edits show pencil icon on hover (group hover pattern)
+- Save/Cancel buttons with keyboard shortcuts (Enter/Escape)
+
+#### CSV Import/Merge (Feature #38)
+- "Import & Merge CSV" button in Export tab
+- Toggleable import section with FadeIn animation
+- Full CSV parsing and merge with existing data
+- Duplicate detection by name matching
+
+#### Print Report (Feature #39)
+- "Print Report" button in Export tab and Dashboard quick actions
+- Opens a new window with formatted HTML report:
+  - Green themed header with mosque emoji
+  - Summary statistics (Total, Ratings, Avg, Websites, Phones)
+  - Full data table with status badges
+  - Print-friendly CSS with @media print rules
+  - Auto-triggers browser print dialog
+
+#### AI Mosque Image Generation (Feature #40)
+- Backend API route `/api/generate-image` using z-ai-web-dev-sdk
+- Generates contextual mosque images based on name and city
+- Saves images to /download directory
+- Placeholder image generated: mosque-placeholder.png
+
+### Styling Improvements
+
+#### Header Enhancement
+- Added gradient accent line at bottom of header (`bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-500`)
+- Mosque icon now has `hover:rotate-3` animation on hover
+
+#### Dashboard Quick Actions
+- Expanded from 3 to 4 cards (added Print Report)
+- Changed grid from `sm:grid-cols-3` to `sm:grid-cols-2 lg:grid-cols-4`
+- Added `hover:-translate-y-0.5` lift effect on hover
+- Added `transition-all` for smoother animations
+
+#### Footer Enhancement
+- Added gradient accent line at top of footer
+- Mosque icon now in emerald rounded container
+- Added "mosques loaded" badge when data is present
+- "NZ Mosques Scraper" text now has font-medium weight
+
+#### globals.css Enhancements
+- **Card Glow Effect**: `.card-glow` class with emerald shadow on hover
+- **Emerald Pulse Animation**: `.emerald-pulse` for active indicators
+- **Tab Fade-in Animation**: `tab-fade-in` keyframes for smooth tab transitions
+- **Row Highlight Effect**: `.row-highlight` with left-side gradient border on hover
+- **Gradient Border Effect**: `.gradient-border` with masked gradient border overlay
+
+### All Features (40 total)
+1. ✅ Apify API configuration panel
+2. ✅ Start scraping job via Apify API
+3. ✅ Poll for job status and display progress
+4. ✅ Results table with sorting, filtering, row selection
+5. ✅ Grid view for results with hover animations
+6. ✅ Statistics cards
+7. ✅ Regional distribution bar chart
+8. ✅ Region-based filtering with badge buttons
+9. ✅ Interactive Leaflet map with custom markers
+10. ✅ Mosque detail dialog with full information
+11. ✅ GeoDirectory CSV conversion with field mapping
+12. ✅ CSV preview and download
+13. ✅ KML export for Google Earth
+14. ✅ GeoJSON export
+15. ✅ Raw JSON export
+16. ✅ Dark mode with emerald/teal theme
+17. ✅ Theme toggle (Light/Dark/System)
+18. ✅ Demo data with 40 realistic NZ mosques (all 15 regions)
+19. ✅ Emerald/teal Islamic-themed design
+20. ✅ Responsive layout with sticky footer
+21. ✅ Column mapping documentation
+22. ✅ **5-tab navigation** (was 4)
+23. ✅ Bismillah Arabic header in config card
+24. ✅ Islamic geometric pattern in header
+25. ✅ Framer Motion animations (fade, stagger, scale, slide)
+26. ✅ Loading skeleton during data fetch
+27. ✅ Copy-to-clipboard for CSV data
+28. ✅ Custom emerald scrollbar and shimmer animations
+29. ✅ **Statistics Dashboard** - Rating distribution, regional comparison, category breakdown, top rated, data quality
+30. ✅ **Mosque Comparison** - Side-by-side comparison with difference highlighting
+31. ✅ **Prayer Times** - Aladhan API with qibla compass in detail dialog
+32. ✅ **vCard Export** - Contact file format for address book import
+33. ✅ **Inline Editing** - Edit name, city, address, phone, website directly in results table
+34. ✅ **Quick Action Cards** - Compare, View Map, Export Data, Print Report on Dashboard
+35. ✅ **Dashboard Tab** - Dedicated analytics view with 6 visualization sections
+36. ✅ **Bulk Edit** - Edit a field for multiple selected mosques at once
+37. ✅ **Data Validation** - Visual indicators for coordinates, phone, URLs quality
+38. ✅ **CSV Import/Merge** - Upload and merge existing GeoDirectory CSV data
+39. ✅ **Print Report** - Generate printable HTML report with stats and table
+40. ✅ **AI Image Generation** - Backend API for generating mosque placeholder images
+
+---
+
+## Current Project Status Assessment (Updated - Phase 5)
+
+### Architecture
+- **Frontend:** Next.js 16 App Router + React + TypeScript + Tailwind CSS 4 + shadcn/ui + Framer Motion
+- **Backend API Routes:** 6 API endpoints (5 Apify + 1 image generation)
+- **Components:** MosqueMap, MosqueDetailDialog, ThemeToggle, ThemeProvider, MosqueIcon, BismillahHeader, IslamicPattern, IslamicBorder, LoadingSkeleton, MotionWrapper, StatisticsDashboard, MosqueComparison, PrayerTimes, StatsCards, **BulkEditDialog**, **CsvImportMerge**
+- **Libraries:** types.ts, demo-data.ts (40 entries), csv-convert.ts, export-utils.ts (KML, GeoJSON, vCard)
+
+### Code Quality
+- ✅ ESLint passes with zero errors
+- ✅ TypeScript strict mode
+- ✅ Server renders correctly (200 status)
+- ✅ All features tested via agent-browser (Configure, Results, Dashboard, Map, Export tabs)
+- ✅ Dark mode verified
+- ✅ New features tested: Bulk Edit, Validation, Export tab, Print Report
+
+### Known Issues
+- **Server Stability:** Sandbox kills Next.js dev server periodically (memory/CPU limits). dev_watchdog.sh auto-restarts.
+- **Prayer Times API:** Aladhan API is external and may be slow or unavailable in restricted networks
+- **ScrollArea in Dialog:** Prayer times section requires scrolling within the dialog to become visible
+
+### Priority Recommendations for Next Phase
+1. **Optimize for production** - Code splitting, lazy loading for map component
+2. **Add mosque image integration** - Show generated images in detail dialog and grid view
+3. **Add undo/redo** - Track edit history for inline and bulk edits
+4. **Add keyboard shortcuts** - Ctrl+S to save, Ctrl+E to edit, etc.
+5. **Add data export scheduling** - Schedule periodic scraping and export
+6. **Add map clustering** - Cluster markers when zoomed out on map
