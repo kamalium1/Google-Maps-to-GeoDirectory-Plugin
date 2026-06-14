@@ -79,37 +79,39 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  /* Emerald/teal-tinted dark backgrounds - deep greens instead of pure blacks */
+  --background: oklch(0.13 0.02 160);
+  --foreground: oklch(0.95 0.01 160);
+  --card: oklch(0.17 0.025 160);
+  --card-foreground: oklch(0.95 0.01 160);
+  --popover: oklch(0.17 0.025 160);
+  --popover-foreground: oklch(0.95 0.01 160);
+  --primary: oklch(0.65 0.17 160);
+  --primary-foreground: oklch(0.13 0.02 160);
+  --secondary: oklch(0.22 0.03 160);
+  --secondary-foreground: oklch(0.95 0.01 160);
+  --muted: oklch(0.22 0.03 160);
+  --muted-foreground: oklch(0.65 0.03 160);
+  --accent: oklch(0.22 0.04 160);
+  --accent-foreground: oklch(0.95 0.01 160);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --border: oklch(0.35 0.04 160 / 50%);
+  --input: oklch(0.35 0.04 160 / 60%);
+  --ring: oklch(0.55 0.1 160);
+  /* Emerald/teal themed chart colors */
+  --chart-1: oklch(0.65 0.17 160);
+  --chart-2: oklch(0.60 0.14 180);
+  --chart-3: oklch(0.55 0.12 140);
+  --chart-4: oklch(0.70 0.15 170);
+  --chart-5: oklch(0.50 0.10 150);
+  --sidebar: oklch(0.15 0.025 160);
+  --sidebar-foreground: oklch(0.95 0.01 160);
+  --sidebar-primary: oklch(0.65 0.17 160);
+  --sidebar-primary-foreground: oklch(0.13 0.02 160);
+  --sidebar-accent: oklch(0.22 0.04 160);
+  --sidebar-accent-foreground: oklch(0.95 0.01 160);
+  --sidebar-border: oklch(0.35 0.04 160 / 50%);
+  --sidebar-ring: oklch(0.55 0.1 160);
 }
 
 @layer base {

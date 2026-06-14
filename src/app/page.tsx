@@ -5,7 +5,8 @@ import {
   MapPin, Download, Search, Globe, Phone, Star, Clock, Eye, EyeOff,
   Play, Loader2, CheckCircle2, XCircle, AlertTriangle, Building2,
   FileDown, FileJson, ArrowUpDown, ChevronUp, ChevronDown, ExternalLink,
-  RefreshCw, Zap, Database, Map, Info, X, Check
+  RefreshCw, Zap, Database, Map as MapIcon, Info, X, Check, FileSpreadsheet,
+  Filter, BarChart3, LayoutGrid, List, Globe2, Sparkles
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -28,7 +29,13 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue
 } from '@/components/ui/select';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useToast } from '@/hooks/use-toast';
+import { MosqueMap } from '@/components/MosqueMap';
+import { MosqueDetailDialog } from '@/components/MosqueDetailDialog';
+import { ThemeToggle } from '@/components/ThemeToggle';
+import { convertToGeoDirectoryCSV } from '@/lib/csv-convert';
+import { convertToKML, convertToGeoJSON } from '@/lib/export-utils';
 import type { ApifyPlaceResult, JobStatus, ScrapeConfig, ResultStats } from '@/lib/types';
 
 // ============================================================
@@ -52,6 +59,7 @@ function MosqueIcon({ className }: { className?: string }) {
 // Sort direction type
 // ============================================================
 type SortDir = 'asc' | 'desc' | null;
+type ViewMode = 'table' | 'grid';
 
 export default function HomePage() {
   const { toast } = useToast();
@@ -84,6 +92,12 @@ export default function HomePage() {
   const [searchFilter, setSearchFilter] = useState('');
   const [sortColumn, setSortColumn] = useState<string>('title');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
+  const [viewMode, setViewMode] = useState<ViewMode>('table');
+  const [selectedRegion, setSelectedRegion] = useState<string>('all');
+
+  // ---- Detail Dialog State ----
+  const [detailPlace, setDetailPlace] = useState<ApifyPlaceResult | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
 
   // ---- CSV State ----
   const [csvPreview, setCsvPreview] = useState('');
@@ -136,12 +150,37 @@ export default function HomePage() {
     return { total, withRatings, withWebsites, withPhones, permanentlyClosed, temporarilyClosed, averageRating: Math.round(avgRating * 10) / 10 };
   }, [results]);
 
+  // ---- Region data ----
+  const regionData = useMemo(() => {
+    const regions = new Map<string, { count: number; withRating: number; avgRating: number }>();
+    results.forEach((r) => {
+      const region = r.state || 'Unknown';
+      const existing = regions.get(region) || { count: 0, withRating: 0, avgRating: 0 };
+      existing.count++;
+      if (r.totalScore !== null) {
+        existing.withRating++;
+        existing.avgRating += r.totalScore || 0;
+      }
+      regions.set(region, existing);
+    });
+    // Calculate averages
+    regions.forEach((val) => {
+      if (val.withRating > 0) val.avgRating = Math.round((val.avgRating / val.withRating) * 10) / 10;
+    });
+    return Array.from(regions.entries())
+      .map(([name, data]) => ({ name, ...data }))
+      .sort((a, b) => b.count - a.count);
+  }, [results]);
+
   // ---- Filtered & Sorted Results ----
   const displayResults = useMemo(() => {
     let filtered = results;
+    if (selectedRegion !== 'all') {
+      filtered = filtered.filter((r) => (r.state || 'Unknown') === selectedRegion);
+    }
     if (searchFilter.trim()) {
       const q = searchFilter.toLowerCase();
-      filtered = results.filter(
+      filtered = filtered.filter(
         (r) =>
           r.title?.toLowerCase().includes(q) ||
           r.address?.toLowerCase().includes(q) ||
@@ -187,7 +226,7 @@ export default function HomePage() {
       return sortDir === 'desc' ? numB - numA : numA - numB;
     });
     return sorted;
-  }, [results, searchFilter, sortColumn, sortDir]);
+  }, [results, searchFilter, sortColumn, sortDir, selectedRegion]);
 
   // ---- Toggle sort ----
   const handleSort = (col: string) => {
@@ -296,7 +335,6 @@ export default function HomePage() {
             setStatusMessage(`Scraping in progress... (elapsed: ${formatTime(elapsedTime + pollCount)})`);
           }
         } catch (error) {
-          // Continue polling on transient errors
           console.error('Polling error:', error);
         }
       }, 5000);
@@ -338,7 +376,6 @@ export default function HomePage() {
     setProgressValue(50);
 
     try {
-      // Use inline demo data instead of API call for reliability
       const { DEMO_DATA } = await import('@/lib/demo-data');
       const data = DEMO_DATA;
 
@@ -360,8 +397,6 @@ export default function HomePage() {
   const generateCsv = useCallback(async () => {
     const indices = selectedIndices.size > 0 ? Array.from(selectedIndices) : results.map((_, i) => i);
     try {
-      // Use inline CSV conversion instead of API call for reliability
-      const { convertToGeoDirectoryCSV } = await import('@/lib/csv-convert');
       const filteredResults = indices.map(i => results[i]).filter(Boolean);
       const { csv, rowCount } = convertToGeoDirectoryCSV(filteredResults);
 
@@ -374,20 +409,25 @@ export default function HomePage() {
     }
   }, [results, selectedIndices, toast]);
 
-  // ---- Download CSV ----
-  const downloadCsv = useCallback(() => {
-    if (!csvPreview) return;
-    const blob = new Blob([csvPreview], { type: 'text/csv;charset=utf-8;' });
+  // ---- Download helper ----
+  const downloadFile = useCallback((content: string, filename: string, mimeType: string) => {
+    const blob = new Blob([content], { type: mimeType });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `nz-mosques-geodirectory-${new Date().toISOString().split('T')[0]}.csv`;
+    link.download = filename;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+  }, []);
+
+  // ---- Download CSV ----
+  const downloadCsv = useCallback(() => {
+    if (!csvPreview) return;
+    downloadFile(csvPreview, `nz-mosques-geodirectory-${new Date().toISOString().split('T')[0]}.csv`, 'text/csv;charset=utf-8;');
     toast({ title: 'Downloaded', description: 'GeoDirectory CSV file downloaded' });
-  }, [csvPreview, toast]);
+  }, [csvPreview, downloadFile, toast]);
 
   // ---- Download Raw JSON ----
   const downloadJson = useCallback(() => {
@@ -396,17 +436,33 @@ export default function HomePage() {
         ? results
         : Array.from(selectedIndices).map((i) => results[i]).filter(Boolean)
       : results;
-    const blob = new Blob([JSON.stringify(filteredResults, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `nz-mosques-raw-${new Date().toISOString().split('T')[0]}.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadFile(JSON.stringify(filteredResults, null, 2), `nz-mosques-raw-${new Date().toISOString().split('T')[0]}.json`, 'application/json');
     toast({ title: 'Downloaded', description: 'Raw JSON file downloaded' });
-  }, [results, selectedIndices, toast]);
+  }, [results, selectedIndices, downloadFile, toast]);
+
+  // ---- Download KML ----
+  const downloadKml = useCallback(() => {
+    const indices = selectedIndices.size > 0 ? Array.from(selectedIndices) : results.map((_, i) => i);
+    const filteredResults = indices.map(i => results[i]).filter(Boolean);
+    const kml = convertToKML(filteredResults);
+    downloadFile(kml, `nz-mosques-${new Date().toISOString().split('T')[0]}.kml`, 'application/vnd.google-earth.kml+xml');
+    toast({ title: 'Downloaded', description: 'KML file for Google Earth downloaded' });
+  }, [results, selectedIndices, downloadFile, toast]);
+
+  // ---- Download GeoJSON ----
+  const downloadGeoJson = useCallback(() => {
+    const indices = selectedIndices.size > 0 ? Array.from(selectedIndices) : results.map((_, i) => i);
+    const filteredResults = indices.map(i => results[i]).filter(Boolean);
+    const geojson = convertToGeoJSON(filteredResults);
+    downloadFile(geojson, `nz-mosques-${new Date().toISOString().split('T')[0]}.geojson`, 'application/geo+json');
+    toast({ title: 'Downloaded', description: 'GeoJSON file downloaded' });
+  }, [results, selectedIndices, downloadFile, toast]);
+
+  // ---- Open detail dialog ----
+  const openDetail = useCallback((place: ApifyPlaceResult) => {
+    setDetailPlace(place);
+    setDetailOpen(true);
+  }, []);
 
   // ---- Reset ----
   const resetAll = useCallback(() => {
@@ -423,761 +479,956 @@ export default function HomePage() {
     setCsvPreview('');
     setCsvRowCount(0);
     setActiveTab('config');
+    setSelectedRegion('all');
   }, []);
 
   // ============================================================
   // RENDER
   // ============================================================
   return (
-    <div className="min-h-screen flex flex-col bg-gradient-to-br from-emerald-50/40 via-white to-teal-50/30">
-      {/* ============ HEADER ============ */}
-      <header className="border-b bg-white/80 backdrop-blur-sm sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-emerald-600 rounded-xl text-white shadow-lg shadow-emerald-600/20">
-              <MosqueIcon className="h-7 w-7" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-gray-900">
-                NZ Mosques Scraper
-              </h1>
-              <p className="text-sm text-muted-foreground">
-                Google Maps → GeoDirectory CSV Conversion Tool
-              </p>
-            </div>
-            <div className="ml-auto flex items-center gap-2">
-              {jobStatus !== 'idle' && (
-                <Button variant="outline" size="sm" onClick={resetAll} className="gap-1.5">
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Reset
-                </Button>
-              )}
-              <Badge variant="outline" className="hidden sm:flex gap-1 px-3 py-1 text-xs border-emerald-200 text-emerald-700 bg-emerald-50">
-                <Zap className="h-3 w-3" />
-                Apify Powered
-              </Badge>
+    <TooltipProvider>
+      <div className="min-h-screen flex flex-col bg-gradient-to-br from-emerald-50/40 via-white to-teal-50/30 dark:from-gray-950 dark:via-gray-900 dark:to-emerald-950/20">
+        {/* ============ HEADER ============ */}
+        <header className="border-b bg-white/80 dark:bg-gray-900/80 backdrop-blur-md sticky top-0 z-50 shadow-sm">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-gradient-to-br from-emerald-500 to-teal-600 rounded-xl text-white shadow-lg shadow-emerald-600/25 transition-transform hover:scale-105">
+                <MosqueIcon className="h-6 w-6" />
+              </div>
+              <div>
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight bg-gradient-to-r from-emerald-700 to-teal-600 dark:from-emerald-400 dark:to-teal-300 bg-clip-text text-transparent">
+                  NZ Mosques Scraper
+                </h1>
+                <p className="text-xs sm:text-sm text-muted-foreground">
+                  Google Maps → GeoDirectory CSV Conversion Tool
+                </p>
+              </div>
+              <div className="ml-auto flex items-center gap-2">
+                <ThemeToggle />
+                {jobStatus !== 'idle' && (
+                  <Button variant="outline" size="sm" onClick={resetAll} className="gap-1.5">
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Reset
+                  </Button>
+                )}
+                <Badge variant="outline" className="hidden sm:flex gap-1 px-3 py-1 text-xs border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30">
+                  <Zap className="h-3 w-3" />
+                  Apify Powered
+                </Badge>
+              </div>
             </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      {/* ============ MAIN CONTENT ============ */}
-      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6">
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="grid w-full grid-cols-3 max-w-md">
-            <TabsTrigger value="config" className="gap-1.5">
-              <Search className="h-4 w-4" />
-              <span className="hidden sm:inline">Configure</span>
-            </TabsTrigger>
-            <TabsTrigger value="results" className="gap-1.5" disabled={results.length === 0}>
-              <Database className="h-4 w-4" />
-              <span className="hidden sm:inline">Results</span>
-              {results.length > 0 && (
-                <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-xs bg-emerald-100 text-emerald-700">
-                  {results.length}
-                </Badge>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="csv" className="gap-1.5" disabled={!csvPreview}>
-              <FileDown className="h-4 w-4" />
-              <span className="hidden sm:inline">CSV Export</span>
-            </TabsTrigger>
-          </TabsList>
+        {/* ============ MAIN CONTENT ============ */}
+        <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6">
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+            <TabsList className="grid w-full grid-cols-4 max-w-lg">
+              <TabsTrigger value="config" className="gap-1.5">
+                <Search className="h-4 w-4" />
+                <span className="hidden sm:inline">Configure</span>
+              </TabsTrigger>
+              <TabsTrigger value="results" className="gap-1.5" disabled={results.length === 0}>
+                <Database className="h-4 w-4" />
+                <span className="hidden sm:inline">Results</span>
+                {results.length > 0 && (
+                  <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-xs bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
+                    {results.length}
+                  </Badge>
+                )}
+              </TabsTrigger>
+              <TabsTrigger value="map" className="gap-1.5" disabled={results.length === 0}>
+                <MapIcon className="h-4 w-4" />
+                <span className="hidden sm:inline">Map</span>
+              </TabsTrigger>
+              <TabsTrigger value="csv" className="gap-1.5" disabled={!csvPreview}>
+                <FileDown className="h-4 w-4" />
+                <span className="hidden sm:inline">Export</span>
+              </TabsTrigger>
+            </TabsList>
 
-          {/* ============ CONFIG TAB ============ */}
-          <TabsContent value="config" className="space-y-6">
-            {/* Configuration Panel */}
-            <Card className="border-emerald-200/60 shadow-sm">
-              <CardHeader className="pb-4">
-                <div className="flex items-center gap-2">
-                  <div className="p-1.5 bg-emerald-100 rounded-lg">
-                    <Globe className="h-4 w-4 text-emerald-700" />
+            {/* ============ CONFIG TAB ============ */}
+            <TabsContent value="config" className="space-y-6">
+              {/* Configuration Panel */}
+              <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm">
+                <CardHeader className="pb-4">
+                  <div className="flex items-center gap-2">
+                    <div className="p-1.5 bg-emerald-100 dark:bg-emerald-900/50 rounded-lg">
+                      <Globe className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-lg">Scraping Configuration</CardTitle>
+                      <CardDescription>Configure your Apify Google Maps scraper settings</CardDescription>
+                    </div>
                   </div>
-                  <div>
-                    <CardTitle className="text-lg">Scraping Configuration</CardTitle>
-                    <CardDescription>Configure your Apify Google Maps scraper settings</CardDescription>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-6">
-                {/* API Token */}
-                <div className="space-y-2">
-                  <Label htmlFor="apiToken" className="text-sm font-medium">
-                    Apify API Token <span className="text-destructive">*</span>
-                  </Label>
-                  <div className="relative">
-                    <Input
-                      id="apiToken"
-                      type={showApiToken ? 'text' : 'password'}
-                      placeholder="Enter your Apify API token"
-                      value={config.apiToken}
-                      onChange={(e) => setConfig((c) => ({ ...c, apiToken: e.target.value }))}
-                      className="pr-10"
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
-                      onClick={() => setShowApiToken(!showApiToken)}
-                    >
-                      {showApiToken ? <EyeOff className="h-4 w-4 text-muted-foreground" /> : <Eye className="h-4 w-4 text-muted-foreground" />}
-                    </Button>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Get your API token from{' '}
-                    <a href="https://console.apify.com/settings/integrations" target="_blank" rel="noopener noreferrer" className="text-emerald-600 hover:underline">
-                      Apify Console → Integrations
-                    </a>
-                  </p>
-                </div>
-
-                <Separator />
-
-                {/* Search Terms */}
-                <div className="space-y-2">
-                  <Label htmlFor="searchTerms" className="text-sm font-medium">Search Terms</Label>
-                  <Input
-                    id="searchTerms"
-                    placeholder="mosque, masjid, islamic centre"
-                    value={config.searchTerms}
-                    onChange={(e) => setConfig((c) => ({ ...c, searchTerms: e.target.value }))}
-                  />
-                  <p className="text-xs text-muted-foreground">Comma-separated search terms for Google Maps</p>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Location */}
+                </CardHeader>
+                <CardContent className="space-y-6">
+                  {/* API Token */}
                   <div className="space-y-2">
-                    <Label htmlFor="location" className="text-sm font-medium">Location</Label>
-                    <Input
-                      id="location"
-                      placeholder="New Zealand"
-                      value={config.location}
-                      onChange={(e) => setConfig((c) => ({ ...c, location: e.target.value }))}
-                    />
-                  </div>
-
-                  {/* Country Code */}
-                  <div className="space-y-2">
-                    <Label htmlFor="countryCode" className="text-sm font-medium">Country Code</Label>
-                    <Select
-                      value={config.countryCode}
-                      onValueChange={(v) => setConfig((c) => ({ ...c, countryCode: v }))}
-                    >
-                      <SelectTrigger id="countryCode">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="nz">🇳🇿 NZ - New Zealand</SelectItem>
-                        <SelectItem value="au">🇦🇺 AU - Australia</SelectItem>
-                        <SelectItem value="gb">🇬🇧 GB - United Kingdom</SelectItem>
-                        <SelectItem value="us">🇺🇸 US - United States</SelectItem>
-                        <SelectItem value="ca">🇨🇦 CA - Canada</SelectItem>
-                        <SelectItem value="my">🇲🇾 MY - Malaysia</SelectItem>
-                        <SelectItem value="sg">🇸🇬 SG - Singapore</SelectItem>
-                        <SelectItem value="ae">🇦🇪 AE - United Arab Emirates</SelectItem>
-                        <SelectItem value="sa">🇸🇦 SA - Saudi Arabia</SelectItem>
-                        <SelectItem value="tr">🇹🇷 TR - Turkey</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Language */}
-                  <div className="space-y-2">
-                    <Label htmlFor="language" className="text-sm font-medium">Language</Label>
-                    <Select
-                      value={config.language}
-                      onValueChange={(v) => setConfig((c) => ({ ...c, language: v }))}
-                    >
-                      <SelectTrigger id="language">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="en">English</SelectItem>
-                        <SelectItem value="ar">Arabic</SelectItem>
-                        <SelectItem value="ms">Malay</SelectItem>
-                        <SelectItem value="tr">Turkish</SelectItem>
-                        <SelectItem value="fr">French</SelectItem>
-                        <SelectItem value="de">German</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  {/* Max Results */}
-                  <div className="space-y-2">
-                    <Label className="text-sm font-medium">
-                      Max Results per Search: <span className="text-emerald-600 font-bold">{config.maxResults}</span>
+                    <Label htmlFor="apiToken" className="text-sm font-medium">
+                      Apify API Token <span className="text-destructive">*</span>
                     </Label>
-                    <Slider
-                      value={[config.maxResults]}
-                      onValueChange={(v) => setConfig((c) => ({ ...c, maxResults: v[0] }))}
-                      min={10}
-                      max={2000}
-                      step={10}
-                      className="py-2"
-                    />
-                    <div className="flex justify-between text-xs text-muted-foreground">
-                      <span>10</span>
-                      <span>2000</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Scrape Detail */}
-                <div className="flex items-center justify-between rounded-lg border p-4 bg-emerald-50/30">
-                  <div className="space-y-0.5">
-                    <Label htmlFor="scrapeDetail" className="text-sm font-medium">Scrape Place Detail Pages</Label>
-                    <p className="text-xs text-muted-foreground">Gets more data but takes longer and uses more credits</p>
-                  </div>
-                  <Switch
-                    id="scrapeDetail"
-                    checked={config.scrapeDetail}
-                    onCheckedChange={(v) => setConfig((c) => ({ ...c, scrapeDetail: v }))}
-                  />
-                </div>
-
-                <Separator />
-
-                {/* Action Buttons */}
-                <div className="flex flex-col sm:flex-row gap-3">
-                  <Button
-                    onClick={startScraping}
-                    disabled={jobStatus === 'running' || jobStatus === 'starting' || jobStatus === 'polling'}
-                    className="flex-1 gap-2 bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-600/20"
-                    size="lg"
-                  >
-                    {(jobStatus === 'running' || jobStatus === 'starting' || jobStatus === 'polling') ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Play className="h-4 w-4" />
-                    )}
-                    Start Scraping
-                  </Button>
-                  <Button
-                    onClick={loadDemoData}
-                    variant="outline"
-                    disabled={jobStatus === 'running' || jobStatus === 'starting' || jobStatus === 'polling'}
-                    className="flex-1 gap-2 border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-                    size="lg"
-                  >
-                    <Database className="h-4 w-4" />
-                    Load Demo Data
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Progress Section */}
-            {(jobStatus === 'starting' || jobStatus === 'running' || jobStatus === 'polling') && (
-              <Card className="border-emerald-200/60 shadow-sm">
-                <CardContent className="pt-6 space-y-4">
-                  <div className="flex items-center gap-3">
                     <div className="relative">
-                      <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
-                    </div>
-                    <div className="flex-1">
-                      <p className="font-medium text-sm">{statusMessage}</p>
-                      <p className="text-xs text-muted-foreground">
-                        Elapsed: {formatTime(elapsedTime)} • Run ID: {runId || 'Starting...'}
-                      </p>
-                    </div>
-                    <Badge variant="outline" className="border-emerald-200 text-emerald-700">
-                      {jobStatus === 'starting' ? 'Starting' : 'Running'}
-                    </Badge>
-                  </div>
-                  <Progress value={progressValue} className="h-2" />
-                  <p className="text-xs text-muted-foreground text-center">
-                    Scraping typically takes 2-5 minutes depending on the number of results
-                  </p>
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Completed status */}
-            {jobStatus === 'completed' && results.length > 0 && (
-              <Card className="border-emerald-200/60 shadow-sm bg-emerald-50/30">
-                <CardContent className="pt-6">
-                  <div className="flex items-center gap-3">
-                    <CheckCircle2 className="h-8 w-8 text-emerald-600" />
-                    <div className="flex-1">
-                      <p className="font-medium text-sm">{statusMessage}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {stats.total} total places • {stats.withRatings} with ratings • {stats.withWebsites} with websites
-                      </p>
-                    </div>
-                    <Button onClick={() => setActiveTab('results')} variant="outline" size="sm" className="gap-1.5 border-emerald-200 text-emerald-700">
-                      View Results
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Error status */}
-            {jobStatus === 'error' && (
-              <Card className="border-red-200 shadow-sm bg-red-50/30">
-                <CardContent className="pt-6">
-                  <div className="flex items-center gap-3">
-                    <XCircle className="h-8 w-8 text-red-600" />
-                    <div className="flex-1">
-                      <p className="font-medium text-sm text-red-800">{statusMessage}</p>
-                      <p className="text-xs text-red-600">Please check your API token and try again</p>
-                    </div>
-                    <Button onClick={resetAll} variant="outline" size="sm" className="gap-1.5 border-red-200 text-red-700">
-                      <RefreshCw className="h-3.5 w-3.5" />
-                      Retry
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Info Cards */}
-            {jobStatus === 'idle' && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <Card className="border-emerald-200/40 shadow-sm hover:shadow-md transition-shadow">
-                  <CardContent className="pt-6 text-center">
-                    <div className="mx-auto mb-3 p-3 bg-emerald-100 rounded-xl w-fit">
-                      <Search className="h-6 w-6 text-emerald-700" />
-                    </div>
-                    <h3 className="font-semibold text-sm">1. Configure</h3>
-                    <p className="text-xs text-muted-foreground mt-1">Set your Apify token, search terms, and location</p>
-                  </CardContent>
-                </Card>
-                <Card className="border-emerald-200/40 shadow-sm hover:shadow-md transition-shadow">
-                  <CardContent className="pt-6 text-center">
-                    <div className="mx-auto mb-3 p-3 bg-teal-100 rounded-xl w-fit">
-                      <MapPin className="h-6 w-6 text-teal-700" />
-                    </div>
-                    <h3 className="font-semibold text-sm">2. Scrape</h3>
-                    <p className="text-xs text-muted-foreground mt-1">Apify scrapes Google Maps for mosque data</p>
-                  </CardContent>
-                </Card>
-                <Card className="border-emerald-200/40 shadow-sm hover:shadow-md transition-shadow">
-                  <CardContent className="pt-6 text-center">
-                    <div className="mx-auto mb-3 p-3 bg-green-100 rounded-xl w-fit">
-                      <FileDown className="h-6 w-6 text-green-700" />
-                    </div>
-                    <h3 className="font-semibold text-sm">3. Export</h3>
-                    <p className="text-xs text-muted-foreground mt-1">Convert & download GeoDirectory CSV</p>
-                  </CardContent>
-                </Card>
-              </div>
-            )}
-          </TabsContent>
-
-          {/* ============ RESULTS TAB ============ */}
-          <TabsContent value="results" className="space-y-6">
-            {/* Stats Bar */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-              <Card className="border-emerald-200/40 shadow-sm">
-                <CardContent className="p-3 text-center">
-                  <p className="text-2xl font-bold text-emerald-700">{stats.total}</p>
-                  <p className="text-xs text-muted-foreground">Total Places</p>
-                </CardContent>
-              </Card>
-              <Card className="border-emerald-200/40 shadow-sm">
-                <CardContent className="p-3 text-center">
-                  <p className="text-2xl font-bold text-emerald-700">{stats.withRatings}</p>
-                  <p className="text-xs text-muted-foreground">With Ratings</p>
-                </CardContent>
-              </Card>
-              <Card className="border-emerald-200/40 shadow-sm">
-                <CardContent className="p-3 text-center">
-                  <p className="text-2xl font-bold text-emerald-700">{stats.averageRating}</p>
-                  <p className="text-xs text-muted-foreground">Avg Rating</p>
-                </CardContent>
-              </Card>
-              <Card className="border-emerald-200/40 shadow-sm">
-                <CardContent className="p-3 text-center">
-                  <p className="text-2xl font-bold text-emerald-700">{stats.withWebsites}</p>
-                  <p className="text-xs text-muted-foreground">Websites</p>
-                </CardContent>
-              </Card>
-              <Card className="border-emerald-200/40 shadow-sm">
-                <CardContent className="p-3 text-center">
-                  <p className="text-2xl font-bold text-emerald-700">{stats.withPhones}</p>
-                  <p className="text-xs text-muted-foreground">Phones</p>
-                </CardContent>
-              </Card>
-              <Card className="border-red-200/40 shadow-sm">
-                <CardContent className="p-3 text-center">
-                  <p className="text-2xl font-bold text-red-600">{stats.permanentlyClosed}</p>
-                  <p className="text-xs text-muted-foreground">Perm. Closed</p>
-                </CardContent>
-              </Card>
-              <Card className="border-amber-200/40 shadow-sm">
-                <CardContent className="p-3 text-center">
-                  <p className="text-2xl font-bold text-amber-600">{stats.temporarilyClosed}</p>
-                  <p className="text-xs text-muted-foreground">Temp. Closed</p>
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* Action Bar */}
-            <Card className="border-emerald-200/60 shadow-sm">
-              <CardContent className="py-3">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
-                  <div className="flex items-center gap-2 flex-1 w-full sm:w-auto">
-                    <div className="relative flex-1">
-                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                       <Input
-                        placeholder="Search by name, city, address..."
-                        value={searchFilter}
-                        onChange={(e) => setSearchFilter(e.target.value)}
-                        className="pl-9"
+                        id="apiToken"
+                        type={showApiToken ? 'text' : 'password'}
+                        placeholder="Enter your Apify API token"
+                        value={config.apiToken}
+                        onChange={(e) => setConfig((c) => ({ ...c, apiToken: e.target.value }))}
+                        className="pr-10"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
+                        onClick={() => setShowApiToken(!showApiToken)}
+                      >
+                        {showApiToken ? <EyeOff className="h-4 w-4 text-muted-foreground" /> : <Eye className="h-4 w-4 text-muted-foreground" />}
+                      </Button>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Get your API token from{' '}
+                      <a href="https://console.apify.com/settings/integrations" target="_blank" rel="noopener noreferrer" className="text-emerald-600 dark:text-emerald-400 hover:underline">
+                        Apify Console → Integrations
+                      </a>
+                    </p>
+                  </div>
+
+                  <Separator />
+
+                  {/* Search Terms */}
+                  <div className="space-y-2">
+                    <Label htmlFor="searchTerms" className="text-sm font-medium">Search Terms</Label>
+                    <Input
+                      id="searchTerms"
+                      placeholder="mosque, masjid, islamic centre"
+                      value={config.searchTerms}
+                      onChange={(e) => setConfig((c) => ({ ...c, searchTerms: e.target.value }))}
+                    />
+                    <p className="text-xs text-muted-foreground">Comma-separated search terms for Google Maps</p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Location */}
+                    <div className="space-y-2">
+                      <Label htmlFor="location" className="text-sm font-medium">Location</Label>
+                      <Input
+                        id="location"
+                        placeholder="New Zealand"
+                        value={config.location}
+                        onChange={(e) => setConfig((c) => ({ ...c, location: e.target.value }))}
                       />
                     </div>
-                  </div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xs text-muted-foreground">
-                      {selectedIndices.size} of {results.length} selected
-                    </span>
-                    <Button variant="outline" size="sm" onClick={toggleSelectAll} className="gap-1.5 text-xs">
-                      <Check className="h-3 w-3" />
-                      {selectedIndices.size === results.length ? 'Deselect All' : 'Select All'}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={generateCsv}
-                      disabled={selectedIndices.size === 0}
-                      className="gap-1.5 text-xs border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-                    >
-                      <FileDown className="h-3 w-3" />
-                      Generate CSV
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={downloadJson}
-                      disabled={selectedIndices.size === 0}
-                      className="gap-1.5 text-xs"
-                    >
-                      <FileJson className="h-3 w-3" />
-                      Export JSON
-                    </Button>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
 
-            {/* Results Table */}
-            <Card className="border-emerald-200/60 shadow-sm">
-              <CardContent className="p-0">
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="bg-emerald-50/50 hover:bg-emerald-50/50">
-                        <TableHead className="w-10">
-                          <Checkbox
-                            checked={selectedIndices.size === results.length && results.length > 0}
-                            onCheckedChange={toggleSelectAll}
-                          />
-                        </TableHead>
-                        <TableHead className="cursor-pointer select-none" onClick={() => handleSort('title')}>
-                          <div className="flex items-center">Name <SortIndicator col="title" /></div>
-                        </TableHead>
-                        <TableHead className="hidden md:table-cell">Address</TableHead>
-                        <TableHead className="cursor-pointer select-none" onClick={() => handleSort('city')}>
-                          <div className="flex items-center">City <SortIndicator col="city" /></div>
-                        </TableHead>
-                        <TableHead className="cursor-pointer select-none text-center" onClick={() => handleSort('rating')}>
-                          <div className="flex items-center justify-center">Rating <SortIndicator col="rating" /></div>
-                        </TableHead>
-                        <TableHead className="cursor-pointer select-none text-center hidden sm:table-cell" onClick={() => handleSort('reviews')}>
-                          <div className="flex items-center justify-center">Reviews <SortIndicator col="reviews" /></div>
-                        </TableHead>
-                        <TableHead className="hidden lg:table-cell">Phone</TableHead>
-                        <TableHead className="hidden lg:table-cell">Website</TableHead>
-                        <TableHead className="cursor-pointer select-none text-center" onClick={() => handleSort('status')}>
-                          <div className="flex items-center justify-center">Status <SortIndicator col="status" /></div>
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {displayResults.length === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={9} className="text-center py-12 text-muted-foreground">
-                            <div className="flex flex-col items-center gap-2">
-                              <Building2 className="h-8 w-8 text-muted-foreground/40" />
-                              <p>No results found</p>
-                              {searchFilter && <p className="text-xs">Try adjusting your search filter</p>}
-                            </div>
-                          </TableCell>
-                        </TableRow>
+                    {/* Country Code */}
+                    <div className="space-y-2">
+                      <Label htmlFor="countryCode" className="text-sm font-medium">Country Code</Label>
+                      <Select
+                        value={config.countryCode}
+                        onValueChange={(v) => setConfig((c) => ({ ...c, countryCode: v }))}
+                      >
+                        <SelectTrigger id="countryCode">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="nz">🇳🇿 NZ - New Zealand</SelectItem>
+                          <SelectItem value="au">🇦🇺 AU - Australia</SelectItem>
+                          <SelectItem value="gb">🇬🇧 GB - United Kingdom</SelectItem>
+                          <SelectItem value="us">🇺🇸 US - United States</SelectItem>
+                          <SelectItem value="ca">🇨🇦 CA - Canada</SelectItem>
+                          <SelectItem value="my">🇲🇾 MY - Malaysia</SelectItem>
+                          <SelectItem value="sg">🇸🇬 SG - Singapore</SelectItem>
+                          <SelectItem value="ae">🇦🇪 AE - United Arab Emirates</SelectItem>
+                          <SelectItem value="sa">🇸🇦 SA - Saudi Arabia</SelectItem>
+                          <SelectItem value="tr">🇹🇷 TR - Turkey</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Language */}
+                    <div className="space-y-2">
+                      <Label htmlFor="language" className="text-sm font-medium">Language</Label>
+                      <Select
+                        value={config.language}
+                        onValueChange={(v) => setConfig((c) => ({ ...c, language: v }))}
+                      >
+                        <SelectTrigger id="language">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="en">English</SelectItem>
+                          <SelectItem value="ar">Arabic</SelectItem>
+                          <SelectItem value="ms">Malay</SelectItem>
+                          <SelectItem value="tr">Turkish</SelectItem>
+                          <SelectItem value="fr">French</SelectItem>
+                          <SelectItem value="de">German</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Max Results */}
+                    <div className="space-y-2">
+                      <Label className="text-sm font-medium">
+                        Max Results per Search: <span className="text-emerald-600 dark:text-emerald-400 font-bold">{config.maxResults}</span>
+                      </Label>
+                      <Slider
+                        value={[config.maxResults]}
+                        onValueChange={(v) => setConfig((c) => ({ ...c, maxResults: v[0] }))}
+                        min={10}
+                        max={2000}
+                        step={10}
+                        className="py-2"
+                      />
+                      <div className="flex justify-between text-xs text-muted-foreground">
+                        <span>10</span>
+                        <span>2000</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Scrape Detail */}
+                  <div className="flex items-center justify-between rounded-lg border p-4 bg-emerald-50/30 dark:bg-emerald-950/20 border-emerald-200/50 dark:border-emerald-800/40">
+                    <div className="space-y-0.5">
+                      <Label htmlFor="scrapeDetail" className="text-sm font-medium">Scrape Place Detail Pages</Label>
+                      <p className="text-xs text-muted-foreground">Gets more data but takes longer and uses more credits</p>
+                    </div>
+                    <Switch
+                      id="scrapeDetail"
+                      checked={config.scrapeDetail}
+                      onCheckedChange={(v) => setConfig((c) => ({ ...c, scrapeDetail: v }))}
+                    />
+                  </div>
+
+                  <Separator />
+
+                  {/* Action Buttons */}
+                  <div className="flex flex-col sm:flex-row gap-3">
+                    <Button
+                      onClick={startScraping}
+                      disabled={jobStatus === 'running' || jobStatus === 'starting' || jobStatus === 'polling'}
+                      className="flex-1 gap-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-lg shadow-emerald-600/20 transition-all hover:shadow-xl hover:shadow-emerald-600/30"
+                      size="lg"
+                    >
+                      {(jobStatus === 'running' || jobStatus === 'starting' || jobStatus === 'polling') ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
                       ) : (
-                        displayResults.map((place) => {
-                          const originalIndex = results.indexOf(place);
-                          const isSelected = selectedIndices.has(originalIndex);
-                          return (
-                            <TableRow
-                              key={place.placeId}
-                              className={`hover:bg-emerald-50/30 transition-colors ${isSelected ? 'bg-emerald-50/50' : ''}`}
-                            >
-                              <TableCell>
-                                <Checkbox
-                                  checked={isSelected}
-                                  onCheckedChange={() => toggleSelect(originalIndex)}
-                                />
+                        <Play className="h-4 w-4" />
+                      )}
+                      Start Scraping
+                    </Button>
+                    <Button
+                      onClick={loadDemoData}
+                      variant="outline"
+                      disabled={jobStatus === 'running' || jobStatus === 'starting' || jobStatus === 'polling'}
+                      className="flex-1 gap-2 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                      size="lg"
+                    >
+                      <Sparkles className="h-4 w-4" />
+                      Load Demo Data
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Progress Section */}
+              {(jobStatus === 'starting' || jobStatus === 'running' || jobStatus === 'polling') && (
+                <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm">
+                  <CardContent className="pt-6 space-y-4">
+                    <div className="flex items-center gap-3">
+                      <div className="relative">
+                        <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+                      </div>
+                      <div className="flex-1">
+                        <p className="font-medium text-sm">{statusMessage}</p>
+                        <p className="text-xs text-muted-foreground">
+                          Elapsed: {formatTime(elapsedTime)} • Run ID: {runId || 'Starting...'}
+                        </p>
+                      </div>
+                      <Badge variant="outline" className="border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400">
+                        {jobStatus === 'starting' ? 'Starting' : 'Running'}
+                      </Badge>
+                    </div>
+                    <Progress value={progressValue} className="h-2" />
+                    <p className="text-xs text-muted-foreground text-center">
+                      Scraping typically takes 2-5 minutes depending on the number of results
+                    </p>
+                  </CardContent>
+                </Card>
+              )}
+
+              {/* Completed status */}
+              {jobStatus === 'completed' && results.length > 0 && (
+                <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm bg-emerald-50/30 dark:bg-emerald-950/20">
+                  <CardContent className="pt-6">
+                    <div className="flex items-center gap-3">
+                      <CheckCircle2 className="h-8 w-8 text-emerald-600" />
+                      <div className="flex-1">
+                        <p className="font-medium text-sm">{statusMessage}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {stats.total} total places • {stats.withRatings} with ratings • {stats.withWebsites} with websites
+                        </p>
+                      </div>
+                      <Button onClick={() => setActiveTab('results')} variant="outline" size="sm" className="gap-1.5 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400">
+                        View Results
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              {/* Error status */}
+              {jobStatus === 'error' && (
+                <Card className="border-red-200 dark:border-red-800/40 shadow-sm bg-red-50/30 dark:bg-red-950/20">
+                  <CardContent className="pt-6">
+                    <div className="flex items-center gap-3">
+                      <XCircle className="h-8 w-8 text-red-600" />
+                      <div className="flex-1">
+                        <p className="font-medium text-sm text-red-800 dark:text-red-300">{statusMessage}</p>
+                        <p className="text-xs text-red-600 dark:text-red-400">Please check your API token and try again</p>
+                      </div>
+                      <Button onClick={resetAll} variant="outline" size="sm" className="gap-1.5 border-red-200 dark:border-red-800 text-red-700 dark:text-red-400">
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        Retry
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              {/* Info Cards */}
+              {jobStatus === 'idle' && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  {[
+                    { icon: Search, color: 'emerald', title: '1. Configure', desc: 'Set your Apify token, search terms, and location' },
+                    { icon: MapPin, color: 'teal', title: '2. Scrape', desc: 'Apify scrapes Google Maps for mosque data' },
+                    { icon: FileDown, color: 'green', title: '3. Export', desc: 'Convert & download GeoDirectory CSV, KML, GeoJSON' },
+                  ].map((step, i) => (
+                    <Card key={i} className="border-emerald-200/40 dark:border-emerald-800/30 shadow-sm hover:shadow-lg transition-all duration-300 hover:-translate-y-1 group cursor-default">
+                      <CardContent className="pt-6 text-center">
+                        <div className={`mx-auto mb-3 p-3 bg-${step.color}-100 dark:bg-${step.color}-900/30 rounded-xl w-fit transition-transform group-hover:scale-110`}>
+                          <step.icon className={`h-6 w-6 text-${step.color}-700 dark:text-${step.color}-400`} />
+                        </div>
+                        <h3 className="font-semibold text-sm">{step.title}</h3>
+                        <p className="text-xs text-muted-foreground mt-1">{step.desc}</p>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </TabsContent>
+
+            {/* ============ RESULTS TAB ============ */}
+            <TabsContent value="results" className="space-y-6">
+              {/* Stats Bar */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+                {[
+                  { label: 'Total Places', value: stats.total, color: 'emerald' },
+                  { label: 'With Ratings', value: stats.withRatings, color: 'emerald' },
+                  { label: 'Avg Rating', value: stats.averageRating, color: 'emerald' },
+                  { label: 'Websites', value: stats.withWebsites, color: 'emerald' },
+                  { label: 'Phones', value: stats.withPhones, color: 'emerald' },
+                  { label: 'Perm. Closed', value: stats.permanentlyClosed, color: 'red' },
+                  { label: 'Temp. Closed', value: stats.temporarilyClosed, color: 'amber' },
+                ].map((stat, i) => (
+                  <Card key={i} className={`border-${stat.color}-200/40 dark:border-${stat.color}-800/30 shadow-sm hover:shadow-md transition-shadow`}>
+                    <CardContent className="p-3 text-center">
+                      <p className={`text-2xl font-bold text-${stat.color}-700 dark:text-${stat.color}-400`}>{stat.value}</p>
+                      <p className="text-xs text-muted-foreground">{stat.label}</p>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+
+              {/* Region Filter Bar */}
+              {regionData.length > 1 && (
+                <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm">
+                  <CardContent className="py-3">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Filter className="h-4 w-4 text-muted-foreground shrink-0" />
+                      <span className="text-xs font-medium text-muted-foreground shrink-0">Region:</span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <Button
+                          variant={selectedRegion === 'all' ? 'default' : 'outline'}
+                          size="sm"
+                          onClick={() => setSelectedRegion('all')}
+                          className={`h-7 text-xs px-3 ${selectedRegion === 'all' ? 'bg-emerald-600 hover:bg-emerald-700' : 'border-emerald-200 dark:border-emerald-800'}`}
+                        >
+                          All ({results.length})
+                        </Button>
+                        {regionData.map((region) => (
+                          <Button
+                            key={region.name}
+                            variant={selectedRegion === region.name ? 'default' : 'outline'}
+                            size="sm"
+                            onClick={() => setSelectedRegion(region.name)}
+                            className={`h-7 text-xs px-3 ${selectedRegion === region.name ? 'bg-emerald-600 hover:bg-emerald-700' : 'border-emerald-200 dark:border-emerald-800'}`}
+                          >
+                            {region.name} ({region.count})
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              {/* Region Stats */}
+              {regionData.length > 1 && (
+                <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm">
+                  <CardHeader className="pb-3">
+                    <div className="flex items-center gap-2">
+                      <BarChart3 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                      <CardTitle className="text-sm">Regional Distribution</CardTitle>
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-2">
+                      {regionData.map((region) => {
+                        const maxCount = regionData[0]?.count || 1;
+                        const widthPercent = (region.count / maxCount) * 100;
+                        return (
+                          <div key={region.name} className="flex items-center gap-3">
+                            <span className="text-xs font-medium w-36 truncate">{region.name}</span>
+                            <div className="flex-1 h-6 bg-emerald-50 dark:bg-emerald-950/30 rounded-md overflow-hidden">
+                              <div
+                                className="h-full bg-gradient-to-r from-emerald-500 to-teal-500 rounded-md transition-all duration-500 flex items-center justify-end pr-2"
+                                style={{ width: `${widthPercent}%` }}
+                              >
+                                <span className="text-[10px] font-bold text-white">{region.count}</span>
+                              </div>
+                            </div>
+                            {region.avgRating > 0 && (
+                              <div className="flex items-center gap-1 shrink-0">
+                                <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                                <span className="text-xs text-muted-foreground">{region.avgRating}</span>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              {/* Action Bar */}
+              <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm">
+                <CardContent className="py-3">
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+                    <div className="flex items-center gap-2 flex-1 w-full sm:w-auto">
+                      <div className="relative flex-1">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                        <Input
+                          placeholder="Search by name, city, address..."
+                          value={searchFilter}
+                          onChange={(e) => setSearchFilter(e.target.value)}
+                          className="pl-9"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {/* View Mode Toggle */}
+                      <div className="flex items-center border rounded-md overflow-hidden">
+                        <Button
+                          variant={viewMode === 'table' ? 'default' : 'ghost'}
+                          size="sm"
+                          onClick={() => setViewMode('table')}
+                          className={`h-8 w-8 p-0 rounded-none ${viewMode === 'table' ? 'bg-emerald-600 hover:bg-emerald-700' : ''}`}
+                        >
+                          <List className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          variant={viewMode === 'grid' ? 'default' : 'ghost'}
+                          size="sm"
+                          onClick={() => setViewMode('grid')}
+                          className={`h-8 w-8 p-0 rounded-none ${viewMode === 'grid' ? 'bg-emerald-600 hover:bg-emerald-700' : ''}`}
+                        >
+                          <LayoutGrid className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+
+                      <span className="text-xs text-muted-foreground">
+                        {selectedIndices.size} of {results.length} selected
+                      </span>
+                      <Button variant="outline" size="sm" onClick={toggleSelectAll} className="gap-1.5 text-xs">
+                        <Check className="h-3 w-3" />
+                        {selectedIndices.size === results.length ? 'Deselect All' : 'Select All'}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={generateCsv}
+                        disabled={selectedIndices.size === 0}
+                        className="gap-1.5 text-xs border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                      >
+                        <FileDown className="h-3 w-3" />
+                        Generate CSV
+                      </Button>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Results - Table View */}
+              {viewMode === 'table' && (
+                <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm">
+                  <CardContent className="p-0">
+                    <div className="overflow-x-auto">
+                      <Table>
+                        <TableHeader>
+                          <TableRow className="bg-emerald-50/50 dark:bg-emerald-950/20 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20">
+                            <TableHead className="w-10">
+                              <Checkbox
+                                checked={selectedIndices.size === results.length && results.length > 0}
+                                onCheckedChange={toggleSelectAll}
+                              />
+                            </TableHead>
+                            <TableHead className="cursor-pointer select-none" onClick={() => handleSort('title')}>
+                              <div className="flex items-center">Name <SortIndicator col="title" /></div>
+                            </TableHead>
+                            <TableHead className="hidden md:table-cell">Address</TableHead>
+                            <TableHead className="cursor-pointer select-none" onClick={() => handleSort('city')}>
+                              <div className="flex items-center">City <SortIndicator col="city" /></div>
+                            </TableHead>
+                            <TableHead className="cursor-pointer select-none text-center" onClick={() => handleSort('rating')}>
+                              <div className="flex items-center justify-center">Rating <SortIndicator col="rating" /></div>
+                            </TableHead>
+                            <TableHead className="cursor-pointer select-none text-center hidden sm:table-cell" onClick={() => handleSort('reviews')}>
+                              <div className="flex items-center justify-center">Reviews <SortIndicator col="reviews" /></div>
+                            </TableHead>
+                            <TableHead className="hidden lg:table-cell">Phone</TableHead>
+                            <TableHead className="hidden lg:table-cell">Website</TableHead>
+                            <TableHead className="cursor-pointer select-none text-center" onClick={() => handleSort('status')}>
+                              <div className="flex items-center justify-center">Status <SortIndicator col="status" /></div>
+                            </TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {displayResults.length === 0 ? (
+                            <TableRow>
+                              <TableCell colSpan={9} className="text-center py-12 text-muted-foreground">
+                                <div className="flex flex-col items-center gap-2">
+                                  <Building2 className="h-8 w-8 text-muted-foreground/40" />
+                                  <p>No results found</p>
+                                  {searchFilter && <p className="text-xs">Try adjusting your search filter</p>}
+                                </div>
                               </TableCell>
-                              <TableCell>
-                                <div className="flex items-center gap-2">
-                                  <div className="p-1 bg-emerald-100 rounded-md">
-                                    <MosqueIcon className="h-4 w-4 text-emerald-700" />
-                                  </div>
-                                  <div>
-                                    <p className="font-medium text-sm">{place.title}</p>
-                                    {place.categoryName && (
-                                      <p className="text-xs text-muted-foreground">{place.categoryName}</p>
+                            </TableRow>
+                          ) : (
+                            displayResults.map((place) => {
+                              const originalIndex = results.indexOf(place);
+                              const isSelected = selectedIndices.has(originalIndex);
+                              return (
+                                <TableRow
+                                  key={place.placeId}
+                                  className={`hover:bg-emerald-50/30 dark:hover:bg-emerald-950/20 transition-colors cursor-pointer ${isSelected ? 'bg-emerald-50/50 dark:bg-emerald-950/30' : ''}`}
+                                  onClick={() => openDetail(place)}
+                                >
+                                  <TableCell onClick={(e) => e.stopPropagation()}>
+                                    <Checkbox
+                                      checked={isSelected}
+                                      onCheckedChange={() => toggleSelect(originalIndex)}
+                                    />
+                                  </TableCell>
+                                  <TableCell>
+                                    <div className="flex items-center gap-2">
+                                      <div className="p-1 bg-emerald-100 dark:bg-emerald-900/40 rounded-md">
+                                        <MosqueIcon className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+                                      </div>
+                                      <div>
+                                        <p className="font-medium text-sm">{place.title}</p>
+                                        {place.categoryName && (
+                                          <p className="text-xs text-muted-foreground">{place.categoryName}</p>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </TableCell>
+                                  <TableCell className="hidden md:table-cell">
+                                    <p className="text-xs text-muted-foreground max-w-[200px] truncate" title={place.address || ''}>
+                                      {place.address || '—'}
+                                    </p>
+                                  </TableCell>
+                                  <TableCell>
+                                    <div className="flex items-center gap-1">
+                                      <MapPin className="h-3 w-3 text-emerald-500" />
+                                      <span className="text-sm">{place.city || '—'}</span>
+                                    </div>
+                                  </TableCell>
+                                  <TableCell className="text-center">
+                                    {place.totalScore !== null ? (
+                                      <div className="flex items-center justify-center gap-1">
+                                        <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                                        <span className="text-sm font-medium">{place.totalScore}</span>
+                                      </div>
+                                    ) : (
+                                      <span className="text-xs text-muted-foreground">—</span>
+                                    )}
+                                  </TableCell>
+                                  <TableCell className="text-center hidden sm:table-cell">
+                                    <span className="text-sm">{place.reviewsCount ?? '—'}</span>
+                                  </TableCell>
+                                  <TableCell className="hidden lg:table-cell">
+                                    {place.phones && place.phones.length > 0 ? (
+                                      <div className="flex items-center gap-1">
+                                        <Phone className="h-3 w-3 text-emerald-500" />
+                                        <span className="text-xs">{place.phones[0]}</span>
+                                      </div>
+                                    ) : (
+                                      <span className="text-xs text-muted-foreground">—</span>
+                                    )}
+                                  </TableCell>
+                                  <TableCell className="hidden lg:table-cell">
+                                    {place.website ? (
+                                      <a
+                                        href={place.website}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 hover:underline"
+                                        onClick={(e) => e.stopPropagation()}
+                                      >
+                                        <Globe className="h-3 w-3" />
+                                        <span className="truncate max-w-[120px]">Visit</span>
+                                      </a>
+                                    ) : (
+                                      <span className="text-xs text-muted-foreground">—</span>
+                                    )}
+                                  </TableCell>
+                                  <TableCell className="text-center">
+                                    {place.permanentlyClosed ? (
+                                      <Badge variant="destructive" className="text-[10px] px-1.5 py-0">Closed</Badge>
+                                    ) : place.temporarilyClosed ? (
+                                      <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30">Temp Closed</Badge>
+                                    ) : (
+                                      <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30">Open</Badge>
+                                    )}
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            })
+                          )}
+                        </TableBody>
+                      </Table>
+                    </div>
+                    {displayResults.length > 0 && (
+                      <div className="p-3 border-t bg-emerald-50/30 dark:bg-emerald-950/20 text-center">
+                        <p className="text-xs text-muted-foreground">
+                          Showing {displayResults.length} of {results.length} results
+                          {searchFilter && ` (filtered by "${searchFilter}")`}
+                          {selectedRegion !== 'all' && ` in ${selectedRegion}`}
+                        </p>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
+
+              {/* Results - Grid View */}
+              {viewMode === 'grid' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {displayResults.map((place) => {
+                    const originalIndex = results.indexOf(place);
+                    const isSelected = selectedIndices.has(originalIndex);
+                    return (
+                      <Card
+                        key={place.placeId}
+                        className={`border-emerald-200/60 dark:border-emerald-800/40 shadow-sm hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5 cursor-pointer ${isSelected ? 'ring-2 ring-emerald-500/50 bg-emerald-50/30 dark:bg-emerald-950/20' : ''}`}
+                        onClick={() => openDetail(place)}
+                      >
+                        <CardContent className="p-4">
+                          <div className="flex items-start gap-3">
+                            <div className="p-1.5 bg-emerald-100 dark:bg-emerald-900/40 rounded-lg shrink-0">
+                              <MosqueIcon className="h-5 w-5 text-emerald-700 dark:text-emerald-400" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="font-medium text-sm leading-tight">{place.title}</p>
+                                {place.permanentlyClosed ? (
+                                  <Badge variant="destructive" className="text-[10px] px-1.5 py-0 shrink-0">Closed</Badge>
+                                ) : place.temporarilyClosed ? (
+                                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-amber-300 text-amber-700 bg-amber-50 shrink-0">Temp</Badge>
+                                ) : (
+                                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-emerald-300 text-emerald-700 bg-emerald-50 shrink-0">Open</Badge>
+                                )}
+                              </div>
+                              {place.address && (
+                                <p className="text-xs text-muted-foreground mt-1 truncate">{place.address}</p>
+                              )}
+                              <div className="flex items-center gap-3 mt-2">
+                                {place.totalScore !== null && (
+                                  <div className="flex items-center gap-1">
+                                    <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                                    <span className="text-xs font-medium">{place.totalScore}</span>
+                                    {place.reviewsCount !== null && (
+                                      <span className="text-[10px] text-muted-foreground">({place.reviewsCount})</span>
                                     )}
                                   </div>
-                                </div>
-                              </TableCell>
-                              <TableCell className="hidden md:table-cell">
-                                <p className="text-xs text-muted-foreground max-w-[200px] truncate" title={place.address || ''}>
-                                  {place.address || '—'}
-                                </p>
-                              </TableCell>
-                              <TableCell>
-                                <div className="flex items-center gap-1">
-                                  <MapPin className="h-3 w-3 text-emerald-500" />
-                                  <span className="text-sm">{place.city || '—'}</span>
-                                </div>
-                              </TableCell>
-                              <TableCell className="text-center">
-                                {place.totalScore !== null ? (
-                                  <div className="flex items-center justify-center gap-1">
-                                    <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                                    <span className="text-sm font-medium">{place.totalScore}</span>
-                                  </div>
-                                ) : (
-                                  <span className="text-xs text-muted-foreground">—</span>
                                 )}
-                              </TableCell>
-                              <TableCell className="text-center hidden sm:table-cell">
-                                <span className="text-sm">{place.reviewsCount ?? '—'}</span>
-                              </TableCell>
-                              <TableCell className="hidden lg:table-cell">
-                                {place.phones && place.phones.length > 0 ? (
+                                {place.city && (
                                   <div className="flex items-center gap-1">
-                                    <Phone className="h-3 w-3 text-emerald-500" />
-                                    <span className="text-xs">{place.phones[0]}</span>
+                                    <MapPin className="h-3 w-3 text-emerald-500" />
+                                    <span className="text-xs">{place.city}</span>
                                   </div>
-                                ) : (
-                                  <span className="text-xs text-muted-foreground">—</span>
                                 )}
-                              </TableCell>
-                              <TableCell className="hidden lg:table-cell">
-                                {place.website ? (
+                              </div>
+                              <div className="flex items-center gap-2 mt-2">
+                                {place.phones && place.phones.length > 0 && (
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                                        <Phone className="h-3 w-3" />
+                                      </div>
+                                    </TooltipTrigger>
+                                    <TooltipContent>{place.phones[0]}</TooltipContent>
+                                  </Tooltip>
+                                )}
+                                {place.website && (
                                   <a
                                     href={place.website}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="flex items-center gap-1 text-xs text-emerald-600 hover:underline"
+                                    onClick={(e) => e.stopPropagation()}
                                   >
                                     <Globe className="h-3 w-3" />
-                                    <span className="truncate max-w-[120px]">Visit</span>
                                   </a>
-                                ) : (
-                                  <span className="text-xs text-muted-foreground">—</span>
                                 )}
-                              </TableCell>
-                              <TableCell className="text-center">
-                                {place.permanentlyClosed ? (
-                                  <Badge variant="destructive" className="text-[10px] px-1.5 py-0">Closed</Badge>
-                                ) : place.temporarilyClosed ? (
-                                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-amber-300 text-amber-700 bg-amber-50">Temp Closed</Badge>
-                                ) : (
-                                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-emerald-300 text-emerald-700 bg-emerald-50">Open</Badge>
-                                )}
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })
-                      )}
-                    </TableBody>
-                  </Table>
+                              </div>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
                 </div>
-                {displayResults.length > 0 && (
-                  <div className="p-3 border-t bg-emerald-50/30 text-center">
-                    <p className="text-xs text-muted-foreground">
-                      Showing {displayResults.length} of {results.length} results
-                      {searchFilter && ` (filtered by "${searchFilter}")`}
-                    </p>
+              )}
+            </TabsContent>
+
+            {/* ============ MAP TAB ============ */}
+            <TabsContent value="map" className="space-y-6">
+              <MosqueMap places={displayResults} />
+
+              {/* Quick Location List */}
+              <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm">
+                <CardHeader className="pb-3">
+                  <div className="flex items-center gap-2">
+                    <MapPin className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                    <CardTitle className="text-sm">Location Overview</CardTitle>
+                    <Badge variant="outline" className="text-xs border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400">
+                      {displayResults.length} locations
+                    </Badge>
                   </div>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Map Preview (Simplified) */}
-            <Card className="border-emerald-200/60 shadow-sm">
-              <CardHeader className="pb-3">
-                <div className="flex items-center gap-2">
-                  <Map className="h-4 w-4 text-emerald-600" />
-                  <CardTitle className="text-sm">Location Overview</CardTitle>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-64 overflow-y-auto">
-                  {displayResults.slice(0, 30).map((place) => (
-                    <div
-                      key={place.placeId}
-                      className="flex items-center gap-2 p-2 rounded-lg bg-emerald-50/50 hover:bg-emerald-50 transition-colors"
-                    >
-                      <MapPin className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-xs font-medium truncate">{place.title}</p>
-                        <p className="text-[10px] text-muted-foreground">
-                          {place.location?.lat.toFixed(4)}, {place.location?.lng.toFixed(4)}
-                          {place.city && ` • ${place.city}`}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                  {displayResults.length > 30 && (
-                    <p className="text-xs text-muted-foreground p-2 text-center col-span-full">
-                      And {displayResults.length - 30} more locations...
-                    </p>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* ============ CSV TAB ============ */}
-          <TabsContent value="csv" className="space-y-6">
-            {/* CSV Info */}
-            <Card className="border-emerald-200/60 shadow-sm">
-              <CardHeader className="pb-3">
-                <div className="flex items-center gap-2">
-                  <FileDown className="h-4 w-4 text-emerald-600" />
-                  <div>
-                    <CardTitle className="text-lg">GeoDirectory CSV Export</CardTitle>
-                    <CardDescription>WordPress GeoDirectory plugin import format</CardDescription>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex items-center gap-3 flex-wrap">
-                  <Badge variant="outline" className="border-emerald-200 text-emerald-700 bg-emerald-50">
-                    {csvRowCount} Rows
-                  </Badge>
-                  <Badge variant="outline" className="border-emerald-200 text-emerald-700 bg-emerald-50">
-                    16 Columns
-                  </Badge>
-                  <Badge variant="outline" className="border-emerald-200 text-emerald-700 bg-emerald-50">
-                    UTF-8
-                  </Badge>
-                </div>
-
-                {/* Column Mapping */}
-                <div className="rounded-lg border bg-white p-4">
-                  <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
-                    <Info className="h-4 w-4 text-emerald-600" />
-                    Column Mapping
-                  </h4>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                    {[
-                      ['post_title', 'title'],
-                      ['post_content', 'categories + address + rating'],
-                      ['post_status', '"publish"'],
-                      ['post_address', 'address'],
-                      ['post_city', 'city'],
-                      ['post_latitude', 'location.lat'],
-                      ['post_longitude', 'location.lng'],
-                      ['post_tags', 'categories (comma-separated)'],
-                      ['post_category', 'categoryName / "Mosques"'],
-                      ['post_phone', 'phones[0]'],
-                      ['post_website', 'website'],
-                      ['post_zip', 'postalCode'],
-                      ['post_country', '"New Zealand"'],
-                      ['post_region', 'state'],
-                      ['post_featured_image', 'imageUrl'],
-                      ['post_hours', 'openingHours (formatted)'],
-                    ].map(([col, mapping]) => (
-                      <div key={col} className="flex items-center gap-2">
-                        <code className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 rounded font-mono">{col}</code>
-                        <span className="text-muted-foreground">←</span>
-                        <span className="text-muted-foreground">{mapping}</span>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-64 overflow-y-auto">
+                    {displayResults.map((place) => (
+                      <div
+                        key={place.placeId}
+                        className="flex items-center gap-2 p-2 rounded-lg bg-emerald-50/50 dark:bg-emerald-950/20 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors cursor-pointer"
+                        onClick={() => openDetail(place)}
+                      >
+                        <MapPin className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-medium truncate">{place.title}</p>
+                          <p className="text-[10px] text-muted-foreground">
+                            {place.location?.lat.toFixed(4)}, {place.location?.lng.toFixed(4)}
+                            {place.city && ` • ${place.city}`}
+                          </p>
+                        </div>
                       </div>
                     ))}
                   </div>
-                </div>
-
-                {/* Download Buttons */}
-                <div className="flex flex-col sm:flex-row gap-3">
-                  <Button onClick={downloadCsv} className="flex-1 gap-2 bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-600/20" size="lg">
-                    <Download className="h-4 w-4" />
-                    Download GeoDirectory CSV
-                  </Button>
-                  <Button onClick={generateCsv} variant="outline" className="flex-1 gap-2" size="lg">
-                    <RefreshCw className="h-4 w-4" />
-                    Regenerate CSV
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* CSV Preview */}
-            {csvPreview && (
-              <Card className="border-emerald-200/60 shadow-sm">
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-sm">CSV Preview</CardTitle>
-                  <CardDescription>First 10 rows of the generated CSV</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <ScrollArea className="h-96 w-full rounded-lg border bg-gray-50">
-                    <pre className="p-4 text-xs font-mono text-gray-700 whitespace-pre overflow-x-auto">
-                      {csvPreview.split('\n').slice(0, 11).join('\n')}
-                      {csvPreview.split('\n').length > 11 && '\n... (truncated)'}
-                    </pre>
-                  </ScrollArea>
                 </CardContent>
               </Card>
-            )}
-          </TabsContent>
-        </Tabs>
-      </main>
+            </TabsContent>
 
-      {/* ============ FOOTER ============ */}
-      <footer className="border-t bg-white/80 backdrop-blur-sm mt-auto">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <MosqueIcon className="h-4 w-4 text-emerald-600" />
-              <span>NZ Mosques Scraper</span>
-              <span className="text-muted-foreground/40">•</span>
-              <span>Google Maps → GeoDirectory CSV</span>
-            </div>
-            <div className="flex items-center gap-4 text-xs text-muted-foreground">
-              <a
-                href="https://apify.com/compass/crawler-google-places"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-emerald-600 transition-colors flex items-center gap-1"
-              >
-                <ExternalLink className="h-3 w-3" />
-                Apify Scraper
-              </a>
-              <a
-                href="https://wpgeodirectory.com/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-emerald-600 transition-colors flex items-center gap-1"
-              >
-                <ExternalLink className="h-3 w-3" />
-                GeoDirectory Plugin
-              </a>
-              <span>Built with Next.js & shadcn/ui</span>
+            {/* ============ CSV/EXPORT TAB ============ */}
+            <TabsContent value="csv" className="space-y-6">
+              {/* Export Info */}
+              <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm">
+                <CardHeader className="pb-3">
+                  <div className="flex items-center gap-2">
+                    <FileDown className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                    <div>
+                      <CardTitle className="text-lg">GeoDirectory CSV Export</CardTitle>
+                      <CardDescription>WordPress GeoDirectory plugin import format</CardDescription>
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <Badge variant="outline" className="border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30">
+                      {csvRowCount} Rows
+                    </Badge>
+                    <Badge variant="outline" className="border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30">
+                      16 Columns
+                    </Badge>
+                    <Badge variant="outline" className="border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30">
+                      UTF-8
+                    </Badge>
+                  </div>
+
+                  {/* Column Mapping */}
+                  <div className="rounded-lg border bg-white dark:bg-gray-900 p-4">
+                    <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
+                      <Info className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                      Column Mapping
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                      {[
+                        ['post_title', 'title'],
+                        ['post_content', 'categories + address + rating'],
+                        ['post_status', '"publish"'],
+                        ['post_address', 'address'],
+                        ['post_city', 'city'],
+                        ['post_latitude', 'location.lat'],
+                        ['post_longitude', 'location.lng'],
+                        ['post_tags', 'categories (comma-separated)'],
+                        ['post_category', 'categoryName / "Mosques"'],
+                        ['post_phone', 'phones[0]'],
+                        ['post_website', 'website'],
+                        ['post_zip', 'postalCode'],
+                        ['post_country', '"New Zealand"'],
+                        ['post_region', 'state'],
+                        ['post_featured_image', 'imageUrl'],
+                        ['post_hours', 'openingHours (formatted)'],
+                      ].map(([col, mapping]) => (
+                        <div key={col} className="flex items-center gap-2">
+                          <code className="px-1.5 py-0.5 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 rounded font-mono">{col}</code>
+                          <span className="text-muted-foreground">←</span>
+                          <span className="text-muted-foreground">{mapping}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Download Buttons - Primary */}
+                  <div className="flex flex-col sm:flex-row gap-3">
+                    <Button onClick={downloadCsv} className="flex-1 gap-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-lg shadow-emerald-600/20" size="lg">
+                      <Download className="h-4 w-4" />
+                      Download GeoDirectory CSV
+                    </Button>
+                    <Button onClick={generateCsv} variant="outline" className="flex-1 gap-2" size="lg">
+                      <RefreshCw className="h-4 w-4" />
+                      Regenerate CSV
+                    </Button>
+                  </div>
+
+                  <Separator />
+
+                  {/* Additional Export Formats */}
+                  <div>
+                    <h4 className="font-medium text-sm mb-3 flex items-center gap-2">
+                      <Globe2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                      Additional Export Formats
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <Button
+                        onClick={downloadKml}
+                        variant="outline"
+                        className="gap-2 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                      >
+                        <FileSpreadsheet className="h-4 w-4" />
+                        KML (Google Earth)
+                      </Button>
+                      <Button
+                        onClick={downloadGeoJson}
+                        variant="outline"
+                        className="gap-2 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                      >
+                        <Globe2 className="h-4 w-4" />
+                        GeoJSON
+                      </Button>
+                      <Button
+                        onClick={downloadJson}
+                        variant="outline"
+                        className="gap-2 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                      >
+                        <FileJson className="h-4 w-4" />
+                        Raw JSON
+                      </Button>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-2">
+                      KML files can be opened in Google Earth. GeoJSON is a standard geospatial data format.
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* CSV Preview */}
+              {csvPreview && (
+                <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm">
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-sm">CSV Preview</CardTitle>
+                    <CardDescription>First 10 rows of the generated CSV</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <ScrollArea className="h-96 w-full rounded-lg border bg-gray-50 dark:bg-gray-950">
+                      <pre className="p-4 text-xs font-mono text-gray-700 dark:text-gray-300 whitespace-pre overflow-x-auto">
+                        {csvPreview.split('\n').slice(0, 11).join('\n')}
+                        {csvPreview.split('\n').length > 11 && '\n... (truncated)'}
+                      </pre>
+                    </ScrollArea>
+                  </CardContent>
+                </Card>
+              )}
+            </TabsContent>
+          </Tabs>
+        </main>
+
+        {/* ============ DETAIL DIALOG ============ */}
+        <MosqueDetailDialog
+          place={detailPlace}
+          open={detailOpen}
+          onOpenChange={setDetailOpen}
+          onGenerateCsv={(place) => {
+            const { csv, rowCount } = convertToGeoDirectoryCSV([place]);
+            setCsvPreview(csv);
+            setCsvRowCount(rowCount);
+            setDetailOpen(false);
+            setActiveTab('csv');
+            toast({ title: 'CSV Generated', description: `1 row for ${place.title}` });
+          }}
+        />
+
+        {/* ============ FOOTER ============ */}
+        <footer className="border-t bg-white/80 dark:bg-gray-900/80 backdrop-blur-md mt-auto">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <MosqueIcon className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                <span>NZ Mosques Scraper</span>
+                <span className="text-muted-foreground/40">•</span>
+                <span>Google Maps → GeoDirectory CSV</span>
+              </div>
+              <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                <a
+                  href="https://apify.com/compass/crawler-google-places"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors flex items-center gap-1"
+                >
+                  <ExternalLink className="h-3 w-3" />
+                  Apify Scraper
+                </a>
+                <a
+                  href="https://wpgeodirectory.com/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors flex items-center gap-1"
+                >
+                  <ExternalLink className="h-3 w-3" />
+                  GeoDirectory Plugin
+                </a>
+                <span>Built with Next.js & shadcn/ui</span>
+              </div>
             </div>
           </div>
-        </div>
-      </footer>
-    </div>
+        </footer>
+      </div>
+    </TooltipProvider>
   );
 }
