@@ -1,0 +1,92 @@
+[
+  {
+    "url": "https://wpgeodirectory.com/support/topic/import-csv",
+    "name": "Import CSV - GeoDirectory Support",
+    "snippet": "Hello Support,. I am trying to upload a file with companies. I have attached the file. I have tried different things, but it wont import.\nI saw mandatory fields are : « post_title, post_author (the ID) ... Click on Core Plugin support and click on the \"New Post\" Button.\nI saw mandatory fields are : « post_title ... post_address, post_city, post_region, post_country, post_zip, post_latitude, post_longitude ».",
+    "host_name": "wpgeodirectory.com",
+    "rank": 0,
+    "date": "",
+    "favicon": ""
+  },
+  {
+    "url": "https://www.youtube.com/watch?v=g4U6CrEq_bM",
+    "name": "Step 5: Geodirectory bulk Import/Export Data CSV - YouTube",
+    "snippet": "Book a free 30-minute 1:1 call with our expert: https://buddydevelopers.com/free-geodirectory-consultation/ ...\n... Geodirectory Stepwise form https://buddydevelopers.com/product/geodirectory-stepwise-form/ Geodirectory Plugins: https://wordpress.org/plugins ...",
+    "host_name": "www.youtube.com",
+    "rank": 1,
+    "date": "",
+    "favicon": ""
+  },
+  {
+    "url": "https://wordpress.org/support/topic/sample-csv-for-mass-import",
+    "name": "Sample csv for mass import ? | WordPress.org",
+    "snippet": "Hello,. I am testing the free version, so I imported a list of shops via csv, but it failed as the field in my csv were not corectly labeled.\nThe problem is : when I try to import a shop listing with names, adresses and emails, GD doesn't accept it, the error message says that the fields names in the ...",
+    "host_name": "wordpress.org",
+    "rank": 2,
+    "date": "",
+    "favicon": ""
+  },
+  {
+    "url": "https://www.youtube.com/watch?v=w2J7JbXMHZo",
+    "name": "How to Import Custom Fields From Any CSV into WordPress or",
+    "snippet": "How to import custom fields quickly: 1. Go to All Import › New Import. 2. Choose the import method (i.e., upload file, use a URL, etc.)",
+    "host_name": "www.youtube.com",
+    "rank": 3,
+    "date": "",
+    "favicon": ""
+  },
+  {
+    "url": "https://www.wpallimport.com/documentation/importing-an-xml-or-csv-file",
+    "name": "How to Import Any CSV, XML, or Excel File into WordPress",
+    "snippet": "A Quickstart guide that explains how to import any CSV, XML, Excel or Google Sheets file into WordPress using WP All Import.",
+    "host_name": "www.wpallimport.com",
+    "rank": 4,
+    "date": "",
+    "favicon": ""
+  },
+  {
+    "url": "https://cardinalwp.com/2021/02/using-the-new-wp-cli-command-to-import-location-data-from-a-csv-file",
+    "name": "Using the new WP-CLI command to import location data from a CSV",
+    "snippet": "Format CSV location data. It's highly recommended to use this starter CSV template to format your location data. If you have an existing ...",
+    "host_name": "cardinalwp.com",
+    "rank": 5,
+    "date": "",
+    "favicon": ""
+  },
+  {
+    "url": "https://businessdirectoryplugin.com/knowledge-base/csv-import-export",
+    "name": "CSV Import & Export - Business Directory Plugin",
+    "snippet": "This document will walk you through the basic steps to import and export your listings and will give you tips on how to make the process quick and easy.",
+    "host_name": "businessdirectoryplugin.com",
+    "rank": 6,
+    "date": "",
+    "favicon": ""
+  },
+  {
+    "url": "https://toolset.com/course-lesson/import-content-csv-importer-plugin",
+    "name": "Import Content Using CSV Importer Plugin in WordPress - Toolset",
+    "snippet": "Import content using CSV Importer plugin in WordPress. This lesson shows how to import site content using Types and the CSV Importer plugins.",
+    "host_name": "toolset.com",
+    "rank": 7,
+    "date": "",
+    "favicon": ""
+  },
+  {
+    "url": "https://docs.storelocatorplus.com/documentation/tag/csv-import",
+    "name": "csv import Archives - Documentation",
+    "snippet": "For geocoding, assigning a latitude and longitude, to work during import you need to have at least one of the address fields in your file and preferably these ...",
+    "host_name": "docs.storelocatorplus.com",
+    "rank": 8,
+    "date": "",
+    "favicon": ""
+  },
+  {
+    "url": "https://wpstorelocator.co/document/csv-manager",
+    "name": "CSV Manager - WP Store Locator",
+    "snippet": "Go to Store Locator > CSV Manager, click the “Browse” button to select the file on your computer, followed by “Upload File” to move the CSV file to your server.",
+    "host_name": "wpstorelocator.co",
+    "rank": 9,
+    "date": "",
+    "favicon": ""
+  }
+]

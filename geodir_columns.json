@@ -1,0 +1,47 @@
+[
+  {
+    "url": "https://wpgeodirectory.com/docs-v2/geodirectory/settings/import-export",
+    "name": "Import / Export - GeoDirectory V2 Documentation",
+    "snippet": "Download a sample CSV to review the precise formatting of columns and row data that is expected by on import. will be exported.\nDownload Sample CSV. Download a sample CSV to review the precise formatting of columns and row data that is expected by on import. Listings ...",
+    "host_name": "wpgeodirectory.com",
+    "rank": 0,
+    "date": "",
+    "favicon": ""
+  },
+  {
+    "url": "https://www.youtube.com/watch?v=g4U6CrEq_bM",
+    "name": "Step 5: Geodirectory bulk Import/Export Data CSV - YouTube",
+    "snippet": "Book a free 30-minute 1:1 call with our expert: https://buddydevelopers.com/free-geodirectory-consultation/ ...",
+    "host_name": "www.youtube.com",
+    "rank": 1,
+    "date": "",
+    "favicon": ""
+  },
+  {
+    "url": "https://www.youtube.com/watch?v=2Ib-4yc7Tvc",
+    "name": "Geodirectory WP All Import - YouTube",
+    "snippet": "... csvimport #listingplugin https://wpgeodirectory.com/downloads/wp-all-import/ code snippet for missing category issue: https://gist.github ...\nWe now post ALL GeoDirectory content on WPGeoBuddy → Subscribe here: https://www.youtube.com/@UC1DLhTfcFQWTAFuA_AhHy5g .",
+    "host_name": "www.youtube.com",
+    "rank": 2,
+    "date": "",
+    "favicon": ""
+  },
+  {
+    "url": "https://github.com/GeoDirectory/geodirectory/blob/master/geodirectory-admin/admin_hooks_actions.php",
+    "name": "geodirectory/geodirectory-admin/admin_hooks_actions.php at master",
+    "snippet": "GeoDirectory is the fastest growing Directory plugin for WordPress. Feel free to contribute or suggest new developments and help us take GD to the next ...",
+    "host_name": "github.com",
+    "rank": 3,
+    "date": "",
+    "favicon": ""
+  },
+  {
+    "url": "https://wordpress.org/support/topic/sample-csv-for-mass-import",
+    "name": "Sample csv for mass import ? | WordPress.org",
+    "snippet": "Hello,. I am testing the free version, so I imported a list of shops via csv, but it failed as the field in my csv were not corectly labeled.",
+    "host_name": "wordpress.org",
+    "rank": 4,
+    "date": "",
+    "favicon": ""
+  }
+]
