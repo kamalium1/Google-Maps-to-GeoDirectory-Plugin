@@ -6,7 +6,8 @@ import {
   Play, Loader2, CheckCircle2, XCircle, AlertTriangle, Building2,
   FileDown, FileJson, ArrowUpDown, ChevronUp, ChevronDown, ExternalLink,
   RefreshCw, Zap, Database, Map as MapIcon, Info, X, Check, FileSpreadsheet,
-  Filter, BarChart3, LayoutGrid, List, Globe2, Sparkles, Copy, ClipboardCheck
+  Filter, BarChart3, LayoutGrid, List, Globe2, Sparkles, Copy, ClipboardCheck,
+  ArrowLeftRight, Pencil, Save, XCircle as CancelIcon, Contact
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -38,8 +39,11 @@ import { BismillahHeader } from '@/components/BismillahHeader';
 import { IslamicPattern } from '@/components/IslamicPattern';
 import { FadeInUp, FadeIn, StaggerContainer, ScaleIn } from '@/components/MotionWrapper';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
+import { StatisticsDashboard } from '@/components/StatisticsDashboard';
+import { MosqueComparison } from '@/components/MosqueComparison';
+import { PrayerTimes } from '@/components/PrayerTimes';
 import { convertToGeoDirectoryCSV } from '@/lib/csv-convert';
-import { convertToKML, convertToGeoJSON } from '@/lib/export-utils';
+import { convertToKML, convertToGeoJSON, convertToVCard } from '@/lib/export-utils';
 import type { ApifyPlaceResult, JobStatus, ScrapeConfig, ResultStats } from '@/lib/types';
 
 // ============================================================
@@ -102,6 +106,13 @@ export default function HomePage() {
   // ---- Detail Dialog State ----
   const [detailPlace, setDetailPlace] = useState<ApifyPlaceResult | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
+
+  // ---- Comparison Dialog State ----
+  const [comparisonOpen, setComparisonOpen] = useState(false);
+
+  // ---- Inline Editing State ----
+  const [editingCell, setEditingCell] = useState<{ index: number; field: string } | null>(null);
+  const [editingValue, setEditingValue] = useState('');
 
   // ---- CSV State ----
   const [csvPreview, setCsvPreview] = useState('');
@@ -481,6 +492,42 @@ export default function HomePage() {
     setDetailOpen(true);
   }, []);
 
+  // ---- Inline Editing Handlers ----
+  const startEditing = useCallback((index: number, field: string, currentValue: string) => {
+    setEditingCell({ index, field });
+    setEditingValue(currentValue);
+  }, []);
+
+  const saveEdit = useCallback(() => {
+    if (!editingCell) return;
+    const { index, field } = editingCell;
+    setResults((prev) => {
+      const next = [...prev];
+      const item = { ...next[index] };
+      // Type-safe field update
+      (item as Record<string, unknown>)[field] = field === 'totalScore' ? parseFloat(editingValue) || 0 : editingValue;
+      next[index] = item;
+      return next;
+    });
+    setEditingCell(null);
+    setEditingValue('');
+    toast({ title: 'Updated', description: 'Field updated successfully' });
+  }, [editingCell, editingValue, toast]);
+
+  const cancelEdit = useCallback(() => {
+    setEditingCell(null);
+    setEditingValue('');
+  }, []);
+
+  // ---- Download vCard ----
+  const downloadVCard = useCallback(() => {
+    const indices = selectedIndices.size > 0 ? Array.from(selectedIndices) : results.map((_, i) => i);
+    const filteredResults = indices.map(i => results[i]).filter(Boolean);
+    const vcards = filteredResults.map(p => convertToVCard(p)).join('\r\n');
+    downloadFile(vcards, `nz-mosques-contacts-${new Date().toISOString().split('T')[0]}.vcf`, 'text/vcard');
+    toast({ title: 'Downloaded', description: 'vCard contacts file downloaded' });
+  }, [results, selectedIndices, downloadFile, toast]);
+
   // ---- Reset ----
   const resetAll = useCallback(() => {
     if (pollingRef.current) clearInterval(pollingRef.current);
@@ -541,7 +588,7 @@ export default function HomePage() {
         {/* ============ MAIN CONTENT ============ */}
         <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6">
           <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-            <TabsList className="grid w-full grid-cols-4 max-w-lg">
+            <TabsList className="grid w-full grid-cols-5 max-w-xl">
               <TabsTrigger value="config" className="gap-1.5">
                 <Search className="h-4 w-4" />
                 <span className="hidden sm:inline">Configure</span>
@@ -554,6 +601,10 @@ export default function HomePage() {
                     {results.length}
                   </Badge>
                 )}
+              </TabsTrigger>
+              <TabsTrigger value="dashboard" className="gap-1.5" disabled={results.length === 0}>
+                <BarChart3 className="h-4 w-4" />
+                <span className="hidden sm:inline">Dashboard</span>
               </TabsTrigger>
               <TabsTrigger value="map" className="gap-1.5" disabled={results.length === 0}>
                 <MapIcon className="h-4 w-4" />
@@ -996,6 +1047,16 @@ export default function HomePage() {
                         <FileDown className="h-3 w-3" />
                         Generate CSV
                       </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setComparisonOpen(true)}
+                        disabled={results.length < 2}
+                        className="gap-1.5 text-xs border-teal-200 dark:border-teal-800 text-teal-700 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-950/30"
+                      >
+                        <ArrowLeftRight className="h-3 w-3" />
+                        Compare
+                      </Button>
                     </div>
                   </div>
                 </CardContent>
@@ -1067,8 +1128,27 @@ export default function HomePage() {
                                       <div className="p-1 bg-emerald-100 dark:bg-emerald-900/40 rounded-md">
                                         <MosqueIcon className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
                                       </div>
-                                      <div>
-                                        <p className="font-medium text-sm">{place.title}</p>
+                                      <div className="flex-1 min-w-0">
+                                        {editingCell?.index === originalIndex && editingCell?.field === 'title' ? (
+                                          <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                                            <Input
+                                              value={editingValue}
+                                              onChange={(e) => setEditingValue(e.target.value)}
+                                              className="h-7 text-sm"
+                                              autoFocus
+                                              onKeyDown={(e) => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') cancelEdit(); }}
+                                            />
+                                            <Button size="sm" variant="ghost" onClick={saveEdit} className="h-7 w-7 p-0"><Save className="h-3.5 w-3.5 text-emerald-600" /></Button>
+                                            <Button size="sm" variant="ghost" onClick={cancelEdit} className="h-7 w-7 p-0"><CancelIcon className="h-3.5 w-3.5 text-red-500" /></Button>
+                                          </div>
+                                        ) : (
+                                          <div className="flex items-center gap-1 group/title">
+                                            <p className="font-medium text-sm">{place.title}</p>
+                                            <button onClick={(e) => { e.stopPropagation(); startEditing(originalIndex, 'title', place.title || ''); }} className="opacity-0 group-hover/title:opacity-100 transition-opacity">
+                                              <Pencil className="h-3 w-3 text-muted-foreground hover:text-emerald-600" />
+                                            </button>
+                                          </div>
+                                        )}
                                         {place.categoryName && (
                                           <p className="text-xs text-muted-foreground">{place.categoryName}</p>
                                         )}
@@ -1083,7 +1163,20 @@ export default function HomePage() {
                                   <TableCell>
                                     <div className="flex items-center gap-1">
                                       <MapPin className="h-3 w-3 text-emerald-500" />
-                                      <span className="text-sm">{place.city || '—'}</span>
+                                      {editingCell?.index === originalIndex && editingCell?.field === 'city' ? (
+                                        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                                          <Input value={editingValue} onChange={(e) => setEditingValue(e.target.value)} className="h-7 text-sm w-24" autoFocus onKeyDown={(e) => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') cancelEdit(); }} />
+                                          <Button size="sm" variant="ghost" onClick={saveEdit} className="h-7 w-7 p-0"><Save className="h-3 w-3 text-emerald-600" /></Button>
+                                          <Button size="sm" variant="ghost" onClick={cancelEdit} className="h-7 w-7 p-0"><CancelIcon className="h-3 w-3 text-red-500" /></Button>
+                                        </div>
+                                      ) : (
+                                        <div className="flex items-center gap-1 group/city">
+                                          <span className="text-sm">{place.city || '—'}</span>
+                                          <button onClick={(e) => { e.stopPropagation(); startEditing(originalIndex, 'city', place.city || ''); }} className="opacity-0 group-hover/city:opacity-100 transition-opacity">
+                                            <Pencil className="h-3 w-3 text-muted-foreground hover:text-emerald-600" />
+                                          </button>
+                                        </div>
+                                      )}
                                     </div>
                                   </TableCell>
                                   <TableCell className="text-center">
@@ -1237,6 +1330,55 @@ export default function HomePage() {
               )}
             </TabsContent>
 
+            {/* ============ DASHBOARD TAB ============ */}
+            <TabsContent value="dashboard" className="space-y-6">
+              <FadeIn>
+                <StatisticsDashboard
+                  places={results}
+                  regionData={regionData}
+                  stats={stats}
+                  onMosqueClick={(place) => openDetail(place)}
+                />
+              </FadeIn>
+
+              {/* Quick Actions on Dashboard */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm hover:shadow-md transition-shadow cursor-pointer group" onClick={() => setComparisonOpen(true)}>
+                  <CardContent className="p-4 flex items-center gap-3">
+                    <div className="p-2.5 bg-emerald-100 dark:bg-emerald-900/50 rounded-xl group-hover:bg-emerald-200 dark:group-hover:bg-emerald-800/60 transition-colors">
+                      <ArrowLeftRight className="h-5 w-5 text-emerald-700 dark:text-emerald-400" />
+                    </div>
+                    <div>
+                      <p className="font-medium text-sm">Compare Mosques</p>
+                      <p className="text-xs text-muted-foreground">Side-by-side comparison</p>
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm hover:shadow-md transition-shadow cursor-pointer group" onClick={() => setActiveTab('map')}>
+                  <CardContent className="p-4 flex items-center gap-3">
+                    <div className="p-2.5 bg-teal-100 dark:bg-teal-900/50 rounded-xl group-hover:bg-teal-200 dark:group-hover:bg-teal-800/60 transition-colors">
+                      <MapIcon className="h-5 w-5 text-teal-700 dark:text-teal-400" />
+                    </div>
+                    <div>
+                      <p className="font-medium text-sm">View Map</p>
+                      <p className="text-xs text-muted-foreground">Interactive location map</p>
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card className="border-emerald-200/60 dark:border-emerald-800/40 shadow-sm hover:shadow-md transition-shadow cursor-pointer group" onClick={generateCsv}>
+                  <CardContent className="p-4 flex items-center gap-3">
+                    <div className="p-2.5 bg-emerald-100 dark:bg-emerald-900/50 rounded-xl group-hover:bg-emerald-200 dark:group-hover:bg-emerald-800/60 transition-colors">
+                      <FileDown className="h-5 w-5 text-emerald-700 dark:text-emerald-400" />
+                    </div>
+                    <div>
+                      <p className="font-medium text-sm">Export Data</p>
+                      <p className="text-xs text-muted-foreground">CSV, KML, GeoJSON, vCard</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            </TabsContent>
+
             {/* ============ MAP TAB ============ */}
             <TabsContent value="map" className="space-y-6">
               <MosqueMap places={displayResults} />
@@ -1355,14 +1497,14 @@ export default function HomePage() {
                       <Globe2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                       Additional Export Formats
                     </h4>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                       <Button
                         onClick={downloadKml}
                         variant="outline"
                         className="gap-2 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
                       >
                         <FileSpreadsheet className="h-4 w-4" />
-                        KML (Google Earth)
+                        KML
                       </Button>
                       <Button
                         onClick={downloadGeoJson}
@@ -1378,11 +1520,19 @@ export default function HomePage() {
                         className="gap-2 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
                       >
                         <FileJson className="h-4 w-4" />
-                        Raw JSON
+                        JSON
+                      </Button>
+                      <Button
+                        onClick={downloadVCard}
+                        variant="outline"
+                        className="gap-2 border-teal-200 dark:border-teal-800 text-teal-700 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-950/30"
+                      >
+                        <Contact className="h-4 w-4" />
+                        vCard
                       </Button>
                     </div>
                     <p className="text-xs text-muted-foreground mt-2">
-                      KML files can be opened in Google Earth. GeoJSON is a standard geospatial data format.
+                      KML for Google Earth • GeoJSON for GIS tools • JSON for developers • vCard for contacts
                     </p>
                   </div>
                 </CardContent>
@@ -1438,6 +1588,13 @@ export default function HomePage() {
             setActiveTab('csv');
             toast({ title: 'CSV Generated', description: `1 row for ${place.title}` });
           }}
+        />
+
+        {/* ============ COMPARISON DIALOG ============ */}
+        <MosqueComparison
+          places={results}
+          open={comparisonOpen}
+          onOpenChange={setComparisonOpen}
         />
 
         {/* ============ FOOTER ============ */}

@@ -2,7 +2,7 @@
 
 import {
   MapPin, Phone, Globe, Star, Clock, ExternalLink,
-  Navigation, Mail, FileDown, CircleDot,
+  Navigation, Mail, FileDown, CircleDot, ChevronDown, ChevronRight,
 } from 'lucide-react';
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { MosqueIcon } from '@/components/MosqueIcon';
+import { PrayerTimes } from '@/components/PrayerTimes';
 import type { ApifyPlaceResult } from '@/lib/types';
 
 interface MosqueDetailDialogProps {
@@ -290,6 +291,21 @@ export function MosqueDetailDialog({
                 Opening Hours
               </h3>
               <OpeningHoursSection hours={place.openingHours} />
+            </section>
+
+            <Separator />
+
+            {/* Prayer Times Section */}
+            <section>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3 flex items-center gap-2">
+                <Clock className="h-3.5 w-3.5" />
+                Prayer Times
+              </h3>
+              <PrayerTimes
+                latitude={place.location.lat}
+                longitude={place.location.lng}
+                locationName={place.title}
+              />
             </section>
 
             <Separator />
