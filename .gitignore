@@ -52,3 +52,32 @@ prompt
 server.log
 # Skills directory
 /skills/
+
+# Sandbox-internal artifacts (not part of the published project)
+/agent-ctx/
+/tool-results/
+/download/
+/upload/
+apify_*.json
+geodir_*.json
+
+# Sandbox watchdog/helper scripts
+dev_watchdog.sh
+keep_alive.sh
+prod_watchdog.sh
+serve.sh
+start_server.sh
+watchdog.sh
+
+# Worklog (internal development log)
+worklog.md
+
+# Sandbox-internal scripts
+/.zscripts/
+
+# Backup files
+*.bak
+
+# SQLite database files
+*.db
+*.db-journal
