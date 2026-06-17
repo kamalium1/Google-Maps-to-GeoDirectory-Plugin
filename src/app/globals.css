@@ -44,74 +44,73 @@
 }
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --radius: 0.7rem;
+  /* Emerald / teal Islamic theme (light) */
+  --background: oklch(0.99 0.005 165);
+  --foreground: oklch(0.21 0.03 170);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.21 0.03 170);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.21 0.03 170);
+  --primary: oklch(0.6 0.14 162);          /* emerald-600 */
+  --primary-foreground: oklch(0.99 0.01 165);
+  --secondary: oklch(0.96 0.02 165);
+  --secondary-foreground: oklch(0.3 0.06 165);
+  --muted: oklch(0.965 0.012 165);
+  --muted-foreground: oklch(0.52 0.03 170);
+  --accent: oklch(0.94 0.04 172);          /* teal tint */
+  --accent-foreground: oklch(0.28 0.07 168);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --border: oklch(0.9 0.02 165);
+  --input: oklch(0.9 0.02 165);
+  --ring: oklch(0.6 0.14 162);
+  --chart-1: oklch(0.62 0.15 162);   /* emerald */
+  --chart-2: oklch(0.6 0.11 190);    /* teal */
+  --chart-3: oklch(0.7 0.13 145);    /* green */
+  --chart-4: oklch(0.72 0.12 95);    /* lime/olive */
+  --chart-5: oklch(0.65 0.18 40);    /* amber */
+  --sidebar: oklch(0.985 0.008 165);
+  --sidebar-foreground: oklch(0.21 0.03 170);
+  --sidebar-primary: oklch(0.6 0.14 162);
+  --sidebar-primary-foreground: oklch(0.99 0.01 165);
+  --sidebar-accent: oklch(0.94 0.04 172);
+  --sidebar-accent-foreground: oklch(0.28 0.07 168);
+  --sidebar-border: oklch(0.9 0.02 165);
+  --sidebar-ring: oklch(0.6 0.14 162);
 }
 
 .dark {
-  /* Emerald/teal-tinted dark backgrounds - deep greens instead of pure blacks */
-  --background: oklch(0.13 0.02 160);
-  --foreground: oklch(0.95 0.01 160);
-  --card: oklch(0.17 0.025 160);
-  --card-foreground: oklch(0.95 0.01 160);
-  --popover: oklch(0.17 0.025 160);
-  --popover-foreground: oklch(0.95 0.01 160);
-  --primary: oklch(0.65 0.17 160);
-  --primary-foreground: oklch(0.13 0.02 160);
-  --secondary: oklch(0.22 0.03 160);
-  --secondary-foreground: oklch(0.95 0.01 160);
-  --muted: oklch(0.22 0.03 160);
-  --muted-foreground: oklch(0.65 0.03 160);
-  --accent: oklch(0.22 0.04 160);
-  --accent-foreground: oklch(0.95 0.01 160);
+  --background: oklch(0.17 0.02 175);
+  --foreground: oklch(0.97 0.01 165);
+  --card: oklch(0.22 0.025 175);
+  --card-foreground: oklch(0.97 0.01 165);
+  --popover: oklch(0.22 0.025 175);
+  --popover-foreground: oklch(0.97 0.01 165);
+  --primary: oklch(0.72 0.15 162);          /* emerald-400 in dark */
+  --primary-foreground: oklch(0.18 0.04 170);
+  --secondary: oklch(0.28 0.03 175);
+  --secondary-foreground: oklch(0.97 0.01 165);
+  --muted: oklch(0.26 0.025 175);
+  --muted-foreground: oklch(0.72 0.02 170);
+  --accent: oklch(0.32 0.05 172);
+  --accent-foreground: oklch(0.95 0.02 165);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(0.35 0.04 160 / 50%);
-  --input: oklch(0.35 0.04 160 / 60%);
-  --ring: oklch(0.55 0.1 160);
-  /* Emerald/teal themed chart colors */
-  --chart-1: oklch(0.65 0.17 160);
-  --chart-2: oklch(0.60 0.14 180);
-  --chart-3: oklch(0.55 0.12 140);
-  --chart-4: oklch(0.70 0.15 170);
-  --chart-5: oklch(0.50 0.10 150);
-  --sidebar: oklch(0.15 0.025 160);
-  --sidebar-foreground: oklch(0.95 0.01 160);
-  --sidebar-primary: oklch(0.65 0.17 160);
-  --sidebar-primary-foreground: oklch(0.13 0.02 160);
-  --sidebar-accent: oklch(0.22 0.04 160);
-  --sidebar-accent-foreground: oklch(0.95 0.01 160);
-  --sidebar-border: oklch(0.35 0.04 160 / 50%);
-  --sidebar-ring: oklch(0.55 0.1 160);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.72 0.15 162);
+  --chart-1: oklch(0.7 0.16 162);
+  --chart-2: oklch(0.68 0.12 190);
+  --chart-3: oklch(0.75 0.14 145);
+  --chart-4: oklch(0.78 0.13 95);
+  --chart-5: oklch(0.72 0.18 40);
+  --sidebar: oklch(0.22 0.025 175);
+  --sidebar-foreground: oklch(0.97 0.01 165);
+  --sidebar-primary: oklch(0.72 0.15 162);
+  --sidebar-primary-foreground: oklch(0.18 0.04 170);
+  --sidebar-accent: oklch(0.32 0.05 172);
+  --sidebar-accent-foreground: oklch(0.95 0.02 165);
+  --sidebar-border: oklch(1 0 0 / 12%);
+  --sidebar-ring: oklch(0.72 0.15 162);
 }
 
 @layer base {
@@ -123,206 +122,93 @@
   }
 }
 
-/* ── Custom Scrollbar (emerald themed) ──────────────────────────── */
+/* ---------- Decorative utilities ---------- */
 
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+/* Emerald custom scrollbar */
+.emerald-scroll::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
 }
-
-::-webkit-scrollbar-track {
+.emerald-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
-
-::-webkit-scrollbar-thumb {
-  background: oklch(0.65 0.12 160 / 35%);
+.emerald-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in oklch, var(--primary) 45%, transparent);
   border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+.emerald-scroll::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklch, var(--primary) 70%, transparent);
+  background-clip: padding-box;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: oklch(0.55 0.14 160 / 55%);
-}
-
-/* Firefox */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: oklch(0.65 0.12 160 / 35%) transparent;
-}
-
-/* ── Smooth Scroll ──────────────────────────────────────────────── */
-
-html {
-  scroll-behavior: smooth;
-}
-
-/* ── Shimmer Animation for Skeletons ────────────────────────────── */
-
-@keyframes shimmer {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
-}
-
+/* Shimmer loading skeleton */
 .shimmer {
-  background: linear-gradient(
-    90deg,
-    oklch(0.93 0.02 160 / 60%) 25%,
-    oklch(0.88 0.04 160 / 80%) 50%,
-    oklch(0.93 0.02 160 / 60%) 75%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 1.8s ease-in-out infinite;
-}
-
-:is(.dark) .shimmer {
-  background: linear-gradient(
-    90deg,
-    oklch(0.22 0.03 160 / 60%) 25%,
-    oklch(0.28 0.05 160 / 80%) 50%,
-    oklch(0.22 0.03 160 / 60%) 75%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 1.8s ease-in-out infinite;
-}
-
-/* ── Header Gradient Animation ──────────────────────────────────── */
-
-@keyframes gradient-shift {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
-  }
-}
-
-.bismillah-gradient {
-  background: linear-gradient(
-    135deg,
-    #047857 0%,
-    #0d9488 25%,
-    #059669 50%,
-    #0f766e 75%,
-    #047857 100%
-  );
-  background-size: 200% 200%;
-  animation: gradient-shift 6s ease infinite;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-:is(.dark) .bismillah-gradient {
-  background: linear-gradient(
-    135deg,
-    #34d399 0%,
-    #2dd4bf 25%,
-    #6ee7b7 50%,
-    #5eead4 75%,
-    #34d399 100%
-  );
-  background-size: 200% 200%;
-  animation: gradient-shift 6s ease infinite;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-/* ── Card hover glow effect ────────────────────────────────────── */
-
-.card-glow {
-  transition: all 0.3s ease;
-}
-
-.card-glow:hover {
-  box-shadow: 0 0 20px oklch(0.65 0.17 160 / 12%), 0 4px 12px oklch(0.65 0.12 160 / 8%);
-}
-
-:is(.dark) .card-glow:hover {
-  box-shadow: 0 0 24px oklch(0.55 0.14 160 / 15%), 0 4px 16px oklch(0.55 0.12 160 / 10%);
-}
-
-/* ── Pulse animation for active indicators ──────────────────────── */
-
-@keyframes emerald-pulse {
-  0%, 100% {
-    box-shadow: 0 0 0 0 oklch(0.65 0.17 160 / 40%);
-  }
-  50% {
-    box-shadow: 0 0 0 6px oklch(0.65 0.17 160 / 0%);
-  }
-}
-
-.emerald-pulse {
-  animation: emerald-pulse 2s ease-in-out infinite;
-}
-
-/* ── Tab transition animations ──────────────────────────────────── */
-
-[data-state="active"][role="tabpanel"] {
-  animation: tab-fade-in 0.3s ease-out;
-}
-
-@keyframes tab-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* ── Row hover highlight effect ─────────────────────────────────── */
-
-.row-highlight {
   position: relative;
+  overflow: hidden;
+  background: color-mix(in oklch, var(--muted) 80%, transparent);
 }
-
-.row-highlight::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: linear-gradient(to bottom, #047857, #0d9488);
-  border-radius: 0 2px 2px 0;
-  opacity: 0;
-  transition: opacity 0.2s ease;
-}
-
-.row-highlight:hover::after {
-  opacity: 1;
-}
-
-:is(.dark) .row-highlight::after {
-  background: linear-gradient(to bottom, #34d399, #2dd4bf);
-}
-
-/* ── Gradient border effect ─────────────────────────────────────── */
-
-.gradient-border {
-  position: relative;
-  border: none !important;
-}
-
-.gradient-border::before {
-  content: '';
+.shimmer::after {
+  content: "";
   position: absolute;
   inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(135deg, oklch(0.65 0.17 160 / 30%), oklch(0.60 0.14 180 / 20%), oklch(0.65 0.17 160 / 10%));
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklch, var(--primary) 18%, transparent),
+    transparent
+  );
+  animation: shimmer 1.6s infinite;
+}
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* Subtle Islamic-style geometric pattern background */
+.islamic-pattern {
+  background-color: color-mix(in oklch, var(--primary) 6%, var(--background));
+  background-image: radial-gradient(
+      color-mix(in oklch, var(--primary) 14%, transparent) 1px,
+      transparent 1px
+    ),
+    radial-gradient(
+      color-mix(in oklch, var(--primary) 10%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 22px 22px, 22px 22px;
+  background-position: 0 0, 11px 11px;
+}
+
+/* Gradient header text */
+.text-gradient {
+  background: linear-gradient(
+    135deg,
+    var(--primary),
+    color-mix(in oklch, var(--primary) 55%, var(--chart-2))
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Leaflet marker + popup alignment fixes */
+.leaflet-container {
+  font-family: var(--font-sans);
+  background: var(--background);
+}
+.leaflet-popup-content-wrapper {
+  border-radius: 12px;
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.25);
+}
+.leaflet-popup-content {
+  margin: 12px 14px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.leaflet-bar a {
+  color: oklch(0.3 0.06 165);
 }

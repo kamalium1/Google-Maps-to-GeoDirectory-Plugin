@@ -15,18 +15,19 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Google Maps to GeoDirectory WP",
-  description: "Scrape places from Google Maps using Apify and convert results to WordPress GeoDirectory CSV format for easy import.",
-  keywords: ["Google Maps", "GeoDirectory", "WordPress", "Apify", "CSV", "scraper", "import", "WP"],
-  authors: [{ name: "Google Maps to GeoDirectory WP" }],
-  icons: {
-    icon: "https://z-cdn.chatglm.cn/z-ai/static/logo.svg",
-  },
-  openGraph: {
-    title: "Google Maps to GeoDirectory WP",
-    description: "Scrape Google Maps places and convert to WordPress GeoDirectory CSV format.",
-    type: "website",
-  },
+  title: "Diriya — Google Maps to GeoDirectory",
+  description:
+    "Scrape Google Maps places and convert them into a WordPress GeoDirectory CSV import file. AI-assisted descriptions, categorization, analytics, interactive map, and multiple export formats.",
+  keywords: [
+    "GeoDirectory",
+    "Google Maps",
+    "WordPress",
+    "Apify",
+    "CSV import",
+    "mosque directory",
+    "place scraper",
+  ],
+  authors: [{ name: "Diriya" }],
 };
 
 export default function RootLayout({
@@ -39,15 +40,8 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground`}
       >
-        <ThemeProvider
-          attribute="class"
-          defaultTheme="light"
-          enableSystem
-          disableTransitionOnChange
-        >
-          {children}
-          <Toaster />
-        </ThemeProvider>
+        <ThemeProvider>{children}</ThemeProvider>
+        <Toaster />
       </body>
     </html>
   );

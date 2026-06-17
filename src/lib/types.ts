@@ -1,180 +1,106 @@
-// ============================================================
-// Apify Google Maps Scraper Types
-// ============================================================
-
-export interface ApifyInput {
-  searchStringsArray: string[];
-  locationQuery: string;
-  maxCrawledPlacesPerSearch: number;
-  language: string;
-  countryCode: string;
-  scrapePlaceDetailPage: boolean;
-  maxReviews: number;
-}
-
-export interface ApifyPlaceResult {
-  title: string;
-  placeId: string;
-  address: string | null;
-  location: { lat: number; lng: number };
-  categories: string[];
-  categoryName: string | null;
-  totalScore: number | null;
-  reviewsCount: number | null;
-  url: string;
-  price: string | null;
-  imageUrl: string | null;
-  street: string | null;
-  city: string | null;
-  countryCode: string | null;
-  postalCode: string | null;
-  state: string | null;
-  neighborhood: string | null;
-  website: string | null;
-  phones: string[];
-  emails: string[];
-  permanentlyClosed: boolean;
-  temporarilyClosed: boolean;
-  openingHours: OpeningHours[];
-  scrapedAt: string;
-}
+// Core shared types for the app.
 
 export interface OpeningHours {
-  day: string;
-  hours: string[];
+  // day -> list of time ranges, e.g. "09:00-17:00"
+  [day: string]: string[];
 }
 
-// ============================================================
-// GeoDirectory CSV Types
-// ============================================================
-
-export interface GeoDirectoryRow {
-  post_title: string;
-  post_content: string;
-  post_status: string;
-  post_address: string;
-  post_city: string;
-  post_latitude: number;
-  post_longitude: number;
-  post_tags: string;
-  post_category: string;
-  post_phone: string;
-  post_website: string;
-  post_zip: string;
-  post_country: string;
-  post_region: string;
-  post_featured_image: string;
-  post_hours: string;
+export interface Place {
+  id: string;
+  placeId?: string;
+  title: string;
+  description?: string;
+  address?: string;
+  city?: string;
+  region?: string;
+  country?: string;
+  postalCode?: string;
+  latitude?: number;
+  longitude?: number;
+  phone?: string;
+  website?: string;
+  email?: string;
+  rating?: number;
+  reviewsCount?: number;
+  priceLevel?: string;
+  categories?: string[];
+  openingHours?: OpeningHours;
+  imageUrl?: string;
+  aiDescription?: string;
+  aiCategory?: string;
+  tags?: string[];
+  source: "apify" | "demo" | "csv" | "ai";
+  createdAt: string;
+  updatedAt: string;
 }
-
-// ============================================================
-// API Request/Response Types
-// ============================================================
-
-export interface ScrapeRequest {
-  apiToken: string;
-  searchTerms: string;
-  location: string;
-  maxResults: number;
-  countryCode: string;
-  language: string;
-  scrapeDetail: boolean;
-}
-
-export interface ScrapeResponse {
-  success: boolean;
-  runId: string;
-  message: string;
-}
-
-export interface ScrapeStatusRequest {
-  runId: string;
-  apiToken: string;
-}
-
-export interface ScrapeStatusResponse {
-  success: boolean;
-  status: 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'ABORTED' | 'TIMING_OUT' | 'TIMED-OUT' | 'READY';
-  datasetId?: string;
-  message: string;
-  stats?: {
-    inputCount: number;
-    outputCount: number;
-    durationMillis: number;
-  };
-}
-
-export interface ScrapeResultsRequest {
-  datasetId: string;
-  apiToken: string;
-}
-
-export interface ScrapeResultsResponse {
-  success: boolean;
-  data: ApifyPlaceResult[];
-  count: number;
-  message: string;
-}
-
-export interface ConvertRequest {
-  results: ApifyPlaceResult[];
-  selectedIndices?: number[];
-}
-
-export interface ConvertResponse {
-  success: boolean;
-  csv: string;
-  rowCount: number;
-  message: string;
-}
-
-// ============================================================
-// App State Types
-// ============================================================
-
-export type JobStatus = 'idle' | 'configuring' | 'starting' | 'running' | 'polling' | 'completed' | 'error';
 
 export interface ScrapeConfig {
-  apiToken: string;
   searchTerms: string;
   location: string;
-  maxResults: number;
-  countryCode: string;
+  country: string;
   language: string;
-  scrapeDetail: boolean;
+  maxResults: number;
+  apifyToken: string;
 }
 
-export interface ResultStats {
-  total: number;
-  withRatings: number;
-  withWebsites: number;
-  withPhones: number;
-  permanentlyClosed: number;
-  temporarilyClosed: number;
-  averageRating: number;
+export type JobStatus =
+  | "idle"
+  | "starting"
+  | "running"
+  | "ready"
+  | "succeeded"
+  | "failed"
+  | "canceled";
+
+export interface ScrapeJob {
+  id: string;
+  status: JobStatus;
+  progress: number; // 0..1
+  message?: string;
+  startedAt?: string;
+  finishedAt?: string;
+  resultsCount?: number;
 }
 
-// ============================================================
-// Country Code Mapping
-// ============================================================
+export type ViewMode = "table" | "grid";
 
-export const COUNTRY_CODE_MAP: Record<string, string> = {
-  nz: 'New Zealand',
-  au: 'Australia',
-  gb: 'United Kingdom',
-  us: 'United States',
-  ca: 'Canada',
-  de: 'Germany',
-  fr: 'France',
-  my: 'Malaysia',
-  id: 'Indonesia',
-  sg: 'Singapore',
-  ae: 'United Arab Emirates',
-  sa: 'Saudi Arabia',
-  tr: 'Turkey',
-  pk: 'Pakistan',
-  bd: 'Bangladesh',
-  in: 'India',
-  eg: 'Egypt',
-  za: 'South Africa',
-};
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant" | "system";
+  content: string;
+  createdAt: string;
+}
+
+/** Shape of a single Apify Google Places result item (subset we use). */
+export interface ApifyPlaceItem {
+  title?: string;
+  description?: string;
+  placeId?: string;
+  address?: string;
+  city?: string;
+  region?: string;
+  country?: string;
+  postalCode?: string;
+  location?: { lat?: number; lng?: number };
+  phone?: string;
+  website?: string;
+  email?: string;
+  totalScore?: number;
+  reviewsCount?: number;
+  priceLevel?: string;
+  categories?: string[];
+  openingHours?: OpeningHours | string;
+  imageUrl?: string;
+}
+
+/** Data-quality check result for a place. */
+export interface QualityCheck {
+  hasCoordinates: boolean;
+  hasPhone: boolean;
+  hasWebsite: boolean;
+  hasAddress: boolean;
+  hasRating: boolean;
+  hasOpeningHours: boolean;
+  hasImage: boolean;
+  score: number; // 0..100
+}
