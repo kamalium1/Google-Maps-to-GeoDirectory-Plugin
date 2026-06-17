@@ -600,7 +600,7 @@ export default function HomePage() {
       ? Array.from(selectedIndices).map(i => results[i]).filter(Boolean)
       : results;
     const html = `<!DOCTYPE html>
-<html><head><title>NZ Mosques Report</title>
+<html><head><title>GeoDirectory WP Report</title>
 <style>
   body { font-family: Arial, sans-serif; margin: 20px; color: #1a1a1a; }
   h1 { color: #047857; border-bottom: 2px solid #047857; padding-bottom: 8px; }
@@ -632,7 +632,7 @@ export default function HomePage() {
   <thead><tr><th>#</th><th>Name</th><th>City</th><th>Region</th><th>Rating</th><th>Phone</th><th>Status</th></tr></thead>
   <tbody>${selectedData.map((r, i) => `<tr><td>${i+1}</td><td>${r.title||'—'}</td><td>${r.city||'—'}</td><td>${r.state||'—'}</td><td>${r.totalScore ?? '—'}</td><td>${r.phones?.[0]||'—'}</td><td><span class="badge ${r.permanentlyClosed ? 'badge-closed' : 'badge-open'}">${r.permanentlyClosed ? 'Closed' : r.temporarilyClosed ? 'Temp. Closed' : 'Open'}</span></td></tr>`).join('')}</tbody>
 </table>
-<div class="footer">NZ Mosques Scraper — Google Maps → GeoDirectory CSV | Generated with Apify</div>
+<div class="footer">Google Maps to GeoDirectory WP | Generated with Apify</div>
 </body></html>`;
     printWindow.document.write(html);
     printWindow.document.close();
@@ -676,10 +676,10 @@ export default function HomePage() {
               </div>
               <div>
                 <h1 className="text-xl sm:text-2xl font-bold tracking-tight bg-gradient-to-r from-emerald-700 to-teal-600 dark:from-emerald-400 dark:to-teal-300 bg-clip-text text-transparent">
-                  NZ Mosques Scraper
+                  Google Maps to GeoDirectory WP
                 </h1>
                 <p className="text-xs sm:text-sm text-muted-foreground">
-                  Google Maps → GeoDirectory CSV Conversion Tool
+                  Scrape Google Maps → WordPress GeoDirectory CSV
                 </p>
               </div>
               <div className="ml-auto flex items-center gap-2">
@@ -1933,7 +1933,7 @@ export default function HomePage() {
                 <div className="p-1 bg-emerald-100 dark:bg-emerald-900/40 rounded-md">
                   <MosqueIcon className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                 </div>
-                <span className="font-medium">NZ Mosques Scraper</span>
+                <span className="font-medium">Google Maps to GeoDirectory WP</span>
                 <span className="text-muted-foreground/40">•</span>
                 <span>Google Maps → GeoDirectory CSV</span>
                 {results.length > 0 && (

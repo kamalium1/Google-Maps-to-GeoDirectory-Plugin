@@ -170,8 +170,8 @@ export function convertToKML(places: ApifyPlaceResult[]): string {
     return `<?xml version="1.0" encoding="UTF-8"?>
 <kml xmlns="http://www.opengis.net/kml/2.2">
   <Document>
-    <name>NZ Mosques</name>
-    <description>Mosques and Islamic Centres in New Zealand</description>
+    <name>GeoDirectory Places</name>
+    <description>Places exported from Google Maps via Google Maps to GeoDirectory WP</description>
   </Document>
 </kml>`;
   }
@@ -206,8 +206,8 @@ ${buildKmlExtendedData(place)}
   return `<?xml version="1.0" encoding="UTF-8"?>
 <kml xmlns="http://www.opengis.net/kml/2.2">
   <Document>
-    <name>NZ Mosques</name>
-    <description>Mosques and Islamic Centres in New Zealand</description>
+    <name>GeoDirectory Places</name>
+    <description>Places exported from Google Maps via Google Maps to GeoDirectory WP</description>
     <Style id="mosqueStyle">
       <IconStyle>
         <color>ff00ff00</color>

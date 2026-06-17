@@ -15,16 +15,16 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "NZ Mosques Scraper - Google Maps to GeoDirectory CSV",
-  description: "Scrape mosques and masjids from Google Maps using Apify and convert results to WordPress GeoDirectory CSV format.",
-  keywords: ["mosques", "masjid", "Google Maps", "Apify", "GeoDirectory", "CSV", "New Zealand", "scraper"],
-  authors: [{ name: "NZ Mosques Scraper" }],
+  title: "Google Maps to GeoDirectory WP",
+  description: "Scrape places from Google Maps using Apify and convert results to WordPress GeoDirectory CSV format for easy import.",
+  keywords: ["Google Maps", "GeoDirectory", "WordPress", "Apify", "CSV", "scraper", "import", "WP"],
+  authors: [{ name: "Google Maps to GeoDirectory WP" }],
   icons: {
     icon: "https://z-cdn.chatglm.cn/z-ai/static/logo.svg",
   },
   openGraph: {
-    title: "NZ Mosques Scraper",
-    description: "Google Maps to GeoDirectory CSV Conversion Tool",
+    title: "Google Maps to GeoDirectory WP",
+    description: "Scrape Google Maps places and convert to WordPress GeoDirectory CSV format.",
     type: "website",
   },
 };

@@ -504,3 +504,44 @@ User requested to test the project on the local server.
 4. Explore the 5 tabs: Configure, Results, Dashboard, Map, Export
 5. Toggle dark/light theme with the moon/sun icon in the top-right
 6. To use real scraping: enter your Apify API token and click "Start Scraping"
+
+---
+
+## Phase 7: App Renaming
+**Status:** Completed
+
+### Task
+User requested to rename the app from "NZ Mosques Scraper" to "Google Maps to GeoDirectory WP".
+
+### Work Log:
+- Searched codebase for all "NZ Mosques" references (found in layout.tsx, page.tsx, page_simple.tsx, export-utils.ts, page.tsx.bak)
+- Updated `/home/z/my-project/src/app/layout.tsx`:
+  - metadata.title → "Google Maps to GeoDirectory WP"
+  - metadata.description → generic Google Maps → GeoDirectory description
+  - metadata.keywords → updated to focus on Google Maps, GeoDirectory, WordPress, Apify, CSV
+  - authors name → "Google Maps to GeoDirectory WP"
+  - openGraph.title → "Google Maps to GeoDirectory WP"
+  - openGraph.description → updated
+- Updated `/home/z/my-project/src/app/page.tsx`:
+  - Header h1 → "Google Maps to GeoDirectory WP"
+  - Header subtitle → "Scrape Google Maps → WordPress GeoDirectory CSV"
+  - Footer span → "Google Maps to GeoDirectory WP"
+  - Print report <title> → "GeoDirectory WP Report"
+  - Print report footer → "Google Maps to GeoDirectory WP | Generated with Apify"
+- Updated `/home/z/my-project/src/app/page_simple.tsx`:
+  - h1 → "Google Maps to GeoDirectory WP"
+  - footer text → "Google Maps to GeoDirectory WP - Google Maps → WordPress GeoDirectory CSV"
+- Updated `/home/z/my-project/src/lib/export-utils.ts`:
+  - KML Document <name> → "GeoDirectory Places" (both empty and populated branches)
+  - KML Document <description> → "Places exported from Google Maps via Google Maps to GeoDirectory WP"
+- Left `page.tsx.bak` (backup file, not used by app) unchanged
+- Ran ESLint: passes with zero errors
+- Verified via agent-browser: page title and h1 both show "Google Maps to GeoDirectory WP"
+- No runtime errors
+
+### Stage Summary:
+- App successfully renamed from "NZ Mosques Scraper" to "Google Maps to GeoDirectory WP"
+- All user-visible locations updated: browser tab title, page header, footer, print report
+- KML export document label generalized to "GeoDirectory Places"
+- SEO metadata (title, description, keywords, OpenGraph) updated to reflect the broader Google Maps → GeoDirectory positioning
+- Code quality verified: ESLint clean, no runtime errors
