@@ -1,5 +1,8 @@
-import { getZAI } from "@/lib/ai";
+import { getZAI, AIConfigError } from "@/lib/ai";
 import type { Place } from "@/lib/types";
+
+// Image generation can take a while — allow up to 60s on Vercel.
+export const maxDuration = 60;
 
 export async function POST(req: Request) {
   let body: { place?: Place };
@@ -51,11 +54,41 @@ export async function POST(req: Request) {
       );
     }
 
-    // The SDK returns base64 image data only (no hosted URL), so we expose a
-    // data URL that the browser can render directly.
+    // When Vercel Blob is configured, persist the image and return a real,
+    // cacheable, shareable URL. Otherwise fall back to an inline data URL.
+    if (process.env.BLOB_READ_WRITE_TOKEN) {
+      try {
+        const { put } = await import("@vercel/blob");
+        const buffer = Buffer.from(base64, "base64");
+        const safeName =
+          (place.title || "place")
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "")
+            .slice(0, 40) || "place";
+        const blob = await put(
+          `places/${safeName}-${Date.now()}.png`,
+          buffer,
+          { access: "public", contentType: "image/png" }
+        );
+        return Response.json({ imageUrl: blob.url, persisted: true });
+      } catch (blobErr) {
+        // Blob upload failed (quota, network, …) — fall back to a data URL.
+        console.error("Vercel Blob upload failed:", blobErr);
+      }
+    }
+
+    // Inline fallback: the SDK returns base64 image data only (no hosted URL),
+    // so we expose a data URL that the browser can render directly.
     const imageUrl = `data:image/png;base64,${base64}`;
-    return Response.json({ imageUrl });
+    return Response.json({ imageUrl, persisted: false });
   } catch (err) {
+    if (err instanceof AIConfigError) {
+      return Response.json(
+        { error: err.message, code: "AI_NOT_CONFIGURED" },
+        { status: 503 }
+      );
+    }
     const error = err instanceof Error ? err.message : String(err);
     return Response.json({ error }, { status: 500 });
   }

@@ -1,6 +1,9 @@
 import type { NextRequest } from "next/server";
 import type { ScrapeConfig, ApifyPlaceItem, JobStatus } from "@/lib/types";
 
+// Apify jobs + dataset fetches can take a while — allow up to 60s on Vercel.
+export const maxDuration = 60;
+
 // Apify actor for Google Places scraping.
 const APIFY_ACTOR_ID = "compass~crawler-google-places";
 const APIFY_BASE = "https://api.apify.com/v2";

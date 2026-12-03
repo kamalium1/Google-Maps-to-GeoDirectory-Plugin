@@ -86,7 +86,6 @@ a printable report).
 - **Animations:** Framer Motion
 - **Icons:** Lucide React
 - **State:** Zustand (persisted to localStorage)
-- **Database:** Prisma ORM (SQLite)
 - **AI:** Z.ai SDK (`z-ai-web-dev-sdk`) — LLM, web search, image generation
 - **Scraping:** Apify Google Places Crawler (`compass/crawler-google-places`)
 - **Prayer Times:** Aladhan API
@@ -113,12 +112,9 @@ cd Google-Maps-to-GeoDirectory-Plugin
 # Install dependencies
 bun install   # or npm install
 
-# Set up the environment
+# Set up the environment (optional — only needed for AI features)
 cp .env.example .env
-# Edit .env if you need a custom database URL
-
-# Push the database schema
-bun run db:push
+# Add your ZAI_BASE_URL / ZAI_API_KEY (or create a .z-ai-config file)
 
 # Start the development server
 bun run dev   # or npm run dev
@@ -154,6 +150,33 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ---
 
+## Deploying to Vercel
+
+The app runs on Vercel as-is. One thing to configure: **the AI features**.
+
+The `z-ai-web-dev-sdk` normally reads a `.z-ai-config` JSON file, which can't
+exist on serverless (read-only filesystem). The app therefore bootstraps the
+SDK from **environment variables** at runtime. Set these in
+**Project Settings → Environment Variables**:
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `ZAI_BASE_URL` | For AI features | Your Z.ai API base URL |
+| `ZAI_API_KEY` | For AI features | Your Z.ai API key |
+| `ZAI_CHAT_ID` / `ZAI_USER_ID` / `ZAI_TOKEN` | Optional | Extra SDK session identifiers |
+| `BLOB_READ_WRITE_TOKEN` | Optional | Vercel Blob token — persists AI-generated images as real, cacheable URLs instead of inline base64 data URLs. Create a Blob store in Vercel project settings. |
+
+If the AI vars are missing, the app still works (scraping, demo data, editing,
+map, exports) — AI routes return a clear `503 AI_NOT_CONFIGURED` message with
+setup instructions instead of failing opaquely.
+
+`vercel.json` pins the framework and the `syd1` (Sydney) region — change or
+remove `regions` if you deploy elsewhere. API routes declare
+`export const maxDuration = 60` so long LLM/Apify calls aren't cut off at the
+default 10s limit.
+
+---
+
 ## How It Works
 
 ```
@@ -179,8 +202,6 @@ Google Maps → Apify Google Places Crawler → Diriya (Next.js) → GeoDirector
 | `bun run build` | Build for production |
 | `bun run start` | Start the production server |
 | `bun run lint` | Run ESLint |
-| `bun run db:push` | Push Prisma schema to the database |
-| `bun run db:generate` | Generate Prisma client |
 
 ---
 

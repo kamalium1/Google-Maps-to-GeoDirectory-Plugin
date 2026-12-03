@@ -1,5 +1,8 @@
-import { aiDescribePlace } from "@/lib/ai";
+import { aiDescribePlace, AIConfigError } from "@/lib/ai";
 import type { Place } from "@/lib/types";
+
+// LLM completions can take a while — allow up to 60s on Vercel.
+export const maxDuration = 60;
 
 export async function POST(req: Request) {
   let body: { place?: Place };
@@ -24,6 +27,12 @@ export async function POST(req: Request) {
     const description = await aiDescribePlace(place);
     return Response.json({ description });
   } catch (err) {
+    if (err instanceof AIConfigError) {
+      return Response.json(
+        { error: err.message, code: "AI_NOT_CONFIGURED" },
+        { status: 503 }
+      );
+    }
     const error = err instanceof Error ? err.message : String(err);
     return Response.json({ error }, { status: 500 });
   }

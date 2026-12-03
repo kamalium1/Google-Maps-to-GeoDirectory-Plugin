@@ -1,4 +1,8 @@
+import https from "https";
 import type { NextRequest } from "next/server";
+
+// Upstream Aladhan requests can be slow — allow up to 60s on Vercel.
+export const maxDuration = 60;
 
 const ALADHAN_BASE = "https://api.aladhan.com/v1";
 
@@ -8,6 +12,52 @@ function todayDDMMYYYY(): string {
   const mm = String(d.getMonth() + 1).padStart(2, "0");
   const yyyy = String(d.getFullYear());
   return `${dd}-${mm}-${yyyy}`;
+}
+
+interface HttpTextResult {
+  ok: boolean;
+  status: number;
+  text: string;
+}
+
+/**
+ * GET a URL as text over Node's https module with IPv4 forced.
+ *
+ * Node's global fetch (undici) hangs when DNS returns an AAAA record first
+ * on networks without an IPv6 route (e.g. container sandboxes) — api.aladhan.com
+ * behaves this way. Forcing A-record resolution avoids that, and public APIs
+ * all support IPv4, so this works both locally and on serverless.
+ */
+function getIpv4(url: string, timeoutMs = 15000): Promise<HttpTextResult> {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(url);
+    const req = https.request(
+      {
+        hostname: parsed.hostname,
+        port: parsed.port ? Number(parsed.port) : 443,
+        path: parsed.pathname + parsed.search,
+        method: "GET",
+        family: 4,
+        timeout: timeoutMs,
+      },
+      (res) => {
+        let data = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => {
+          data += chunk;
+        });
+        res.on("end", () => {
+          const status = res.statusCode ?? 500;
+          resolve({ ok: status < 400, status, text: data });
+        });
+      }
+    );
+    req.on("timeout", () => {
+      req.destroy(new Error(`Upstream request timed out after ${timeoutMs}ms`));
+    });
+    req.on("error", reject);
+    req.end();
+  });
 }
 
 export async function GET(req: NextRequest) {
@@ -40,12 +90,11 @@ export async function GET(req: NextRequest) {
   )}`;
 
   try {
-    const res = await fetch(url);
+    const res = await getIpv4(url);
     if (!res.ok) {
-      const text = await res.text().catch(() => "");
       return Response.json(
         {
-          error: `Aladhan API error: HTTP ${res.status} ${text.slice(
+          error: `Aladhan API error: HTTP ${res.status} ${res.text.slice(
             0,
             200
           )}`.trim(),
@@ -54,9 +103,15 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const json = (await res.json()) as {
-      data?: { timings?: unknown; date?: unknown; meta?: unknown };
-    };
+    let json: { data?: { timings?: unknown; date?: unknown; meta?: unknown } };
+    try {
+      json = JSON.parse(res.text);
+    } catch {
+      return Response.json(
+        { error: "Aladhan API returned invalid JSON." },
+        { status: 502 }
+      );
+    }
 
     if (!json?.data) {
       return Response.json(

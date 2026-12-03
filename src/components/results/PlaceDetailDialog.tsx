@@ -171,11 +171,15 @@ export function PlaceDetailDialog({ place, open, onClose, onUpdated }: PlaceDeta
     setTagInput("");
   }, [place?.id]);
 
-  // Fetch prayer times when toggled on (or auto for Islamic places)
+  // Fetch prayer times when toggled on (or auto for Islamic places).
+  // NOTE: prayerTimings/prayerLoading are deliberately NOT dependencies —
+  // listing them would re-run this effect right after setPrayerLoading(true),
+  // and the cleanup's `cancelled` flag would swallow both the result and the
+  // loading reset, leaving the spinner stuck forever.
   React.useEffect(() => {
-    if (!open || !place) return;
-    const shouldFetch = showPrayer && place.latitude != null && place.longitude != null;
-    if (!shouldFetch || prayerTimings || prayerLoading) return;
+    if (!open || !place || !showPrayer) return;
+    if (place.latitude == null || place.longitude == null) return;
+    if (prayerTimings || prayerLoading) return;
     let cancelled = false;
     setPrayerLoading(true);
     fetch(
@@ -203,7 +207,7 @@ export function PlaceDetailDialog({ place, open, onClose, onUpdated }: PlaceDeta
     return () => {
       cancelled = true;
     };
-  }, [open, place, showPrayer, prayerTimings, prayerLoading, toast]);
+  }, [open, place?.id, showPrayer]);
 
   if (!place) {
     return (

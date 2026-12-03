@@ -1,5 +1,8 @@
-import { getZAI } from "@/lib/ai";
+import { getZAI, AIConfigError } from "@/lib/ai";
 import type { Place } from "@/lib/types";
+
+// Web search + LLM summary can take a while — allow up to 60s on Vercel.
+export const maxDuration = 60;
 
 interface SearchResultItem {
   url?: string;
@@ -100,6 +103,12 @@ export async function POST(req: Request) {
 
     return Response.json({ info, sources });
   } catch (err) {
+    if (err instanceof AIConfigError) {
+      return Response.json(
+        { error: err.message, code: "AI_NOT_CONFIGURED" },
+        { status: 503 }
+      );
+    }
     const error = err instanceof Error ? err.message : String(err);
     return Response.json({ error }, { status: 500 });
   }

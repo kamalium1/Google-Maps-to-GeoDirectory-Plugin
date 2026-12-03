@@ -37,10 +37,6 @@ yarn-error.log*
 # vercel
 .vercel
 
-# database
-/db/*.db
-/db/*.db-journal
-
 # sandbox / internal scripts
 /.zscripts/
 /Caddyfile

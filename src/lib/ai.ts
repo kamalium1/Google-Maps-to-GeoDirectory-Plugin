@@ -1,13 +1,100 @@
 // Server-only AI helpers built on z-ai-web-dev-sdk.
 // Imported exclusively by API routes — NEVER use in client components.
 
+import fs from "fs/promises";
+import os from "os";
+import path from "path";
 import ZAI from "z-ai-web-dev-sdk";
 import type { Place, ChatMessage } from "./types";
+
+/**
+ * The SDK loads a `.z-ai-config` JSON file from cwd → home → /etc.
+ * That works locally but fails on serverless (read-only FS), so we support
+ * bootstrapping the config from ZAI_* environment variables at runtime.
+ */
+const ENV_CONFIG = {
+  baseUrl: process.env.ZAI_BASE_URL,
+  apiKey: process.env.ZAI_API_KEY,
+  chatId: process.env.ZAI_CHAT_ID,
+  userId: process.env.ZAI_USER_ID,
+  token: process.env.ZAI_TOKEN,
+};
+
+/** Typed error raised when the AI service is not (or badly) configured.
+ *  API routes translate this into a 503 with an actionable message. */
+export class AIConfigError extends Error {
+  code = "AI_NOT_CONFIGURED";
+  constructor(message: string) {
+    super(message);
+    this.name = "AIConfigError";
+  }
+}
+
+export const AI_NOT_CONFIGURED_HINT =
+  "AI features are not configured on this deployment. Set the ZAI_BASE_URL and ZAI_API_KEY environment variables (see the 'Deploying to Vercel' section of the README), or create a .z-ai-config file for local development.";
+
+/** Write a `.z-ai-config` file from env vars to a location the SDK can find.
+ *  Tries: home dir → cwd → /tmp (+ chdir, for serverless). Returns false when
+ *  env vars are missing or no writable location exists. */
+async function writeEnvConfigFile(): Promise<boolean> {
+  if (!ENV_CONFIG.baseUrl || !ENV_CONFIG.apiKey) return false;
+  const config: Record<string, string> = {
+    baseUrl: ENV_CONFIG.baseUrl,
+    apiKey: ENV_CONFIG.apiKey,
+  };
+  if (ENV_CONFIG.chatId) config.chatId = ENV_CONFIG.chatId;
+  if (ENV_CONFIG.userId) config.userId = ENV_CONFIG.userId;
+  if (ENV_CONFIG.token) config.token = ENV_CONFIG.token;
+  const json = JSON.stringify(config);
+
+  const homeCandidate = path.join(os.homedir(), ".z-ai-config");
+  const cwdCandidate = path.join(process.cwd(), ".z-ai-config");
+  const tmpCandidate = path.join("/tmp", ".z-ai-config");
+
+  for (const candidate of [homeCandidate, cwdCandidate]) {
+    try {
+      await fs.writeFile(candidate, json, "utf8");
+      return true;
+    } catch {
+      // Read-only or missing dir — try the next location.
+    }
+  }
+  // Serverless fallback: /tmp is the only writable path, and the SDK checks
+  // process.cwd() first — so write there and chdir to /tmp.
+  try {
+    await fs.writeFile(tmpCandidate, json, "utf8");
+    process.chdir("/tmp");
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 let _zai: Awaited<ReturnType<typeof ZAI.create>> | null = null;
 
 export async function getZAI() {
-  if (!_zai) _zai = await ZAI.create();
+  if (_zai) return _zai;
+  try {
+    _zai = await ZAI.create();
+  } catch {
+    // No usable config file found — try bootstrapping one from env vars.
+    const bootstrapped = await writeEnvConfigFile();
+    if (!bootstrapped) {
+      throw new AIConfigError(AI_NOT_CONFIGURED_HINT);
+    }
+    try {
+      _zai = await ZAI.create();
+    } catch (err) {
+      throw new AIConfigError(
+        `AI service configuration failed: ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
+    }
+  }
+  if (!_zai) {
+    throw new AIConfigError(AI_NOT_CONFIGURED_HINT);
+  }
   return _zai;
 }
 

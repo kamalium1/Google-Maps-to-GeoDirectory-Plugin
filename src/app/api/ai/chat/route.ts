@@ -1,5 +1,8 @@
-import { aiChat } from "@/lib/ai";
+import { aiChat, AIConfigError } from "@/lib/ai";
 import type { ChatMessage, Place } from "@/lib/types";
+
+// LLM completions can take a while — allow up to 60s on Vercel.
+export const maxDuration = 60;
 
 export async function POST(req: Request) {
   let body: { messages?: ChatMessage[]; places?: Place[] };
@@ -29,6 +32,12 @@ export async function POST(req: Request) {
     const reply = await aiChat(messages, places);
     return Response.json({ reply });
   } catch (err) {
+    if (err instanceof AIConfigError) {
+      return Response.json(
+        { error: err.message, code: "AI_NOT_CONFIGURED" },
+        { status: 503 }
+      );
+    }
     const error = err instanceof Error ? err.message : String(err);
     return Response.json({ error }, { status: 500 });
   }
