@@ -161,14 +161,38 @@ SDK from **environment variables** at runtime. Set these in
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `ZAI_BASE_URL` | For AI features | Your Z.ai API base URL |
-| `ZAI_API_KEY` | For AI features | Your Z.ai API key |
-| `ZAI_CHAT_ID` / `ZAI_USER_ID` / `ZAI_TOKEN` | Optional | Extra SDK session identifiers |
+| `ZAI_BASE_URL` | For AI features | Your Z.ai API base URL — the `baseUrl` value from `.z-ai-config` |
+| `ZAI_API_KEY` | For AI features | Your Z.ai API key — the `apiKey` value from `.z-ai-config` |
+| `ZAI_TOKEN` | For AI features | **Required** by the Z.ai API (requests without it are rejected with *"missing X-Token header"*) — the `token` value from `.z-ai-config` |
+| `ZAI_CHAT_ID` / `ZAI_USER_ID` | Optional | Extra SDK session identifiers from `.z-ai-config` |
+| `ZAI_MODEL` | Optional | Chat model override. Not needed on the Z.ai endpoint (auto-selected); **required** if `ZAI_BASE_URL` points to an OpenAI-compatible endpoint such as `https://api.z.ai/api/paas/v4` (e.g. `glm-4.6`) |
 | `BLOB_READ_WRITE_TOKEN` | Optional | Vercel Blob token — persists AI-generated images as real, cacheable URLs instead of inline base64 data URLs. Create a Blob store in Vercel project settings. |
+
+All `ZAI_*` values live in the `.z-ai-config` file inside your Z.ai Code
+environment — run `cat ~/.z-ai-config` (or `cat /etc/.z-ai-config`) there and
+copy the fields. **After changing environment variables, redeploy the
+project** — existing deployments keep the values they were built with.
 
 If the AI vars are missing, the app still works (scraping, demo data, editing,
 map, exports) — AI routes return a clear `503 AI_NOT_CONFIGURED` message with
 setup instructions instead of failing opaquely.
+
+### Verifying the AI setup (self-check)
+
+The **AI Assistant tab** runs a self-check when it opens and shows a status
+banner ("AI service connected" / "AI service needs attention") with concrete
+fix instructions. The same diagnostics are available as an endpoint:
+
+```bash
+curl https://<your-app>.vercel.app/api/ai/health
+```
+
+It reports which values are configured (booleans only — never the secrets
+themselves), makes a tiny live test request, and returns actionable hints for
+the most common failure modes (missing `ZAI_TOKEN`, missing model on
+OpenAI-compatible endpoints, unreachable base URL, …). Chat requests that
+return an empty response surface a real error message instead of a silent
+failure.
 
 `vercel.json` pins the framework and the `syd1` (Sydney) region — change or
 remove `regions` if you deploy elsewhere. API routes declare
@@ -212,7 +236,7 @@ src/
 ├── app/
 │   ├── api/                  # API routes (Apify proxy, AI, prayer times)
 │   │   ├── scrape/           # Start + poll Apify jobs
-│   │   ├── ai/               # chat, describe, categorize, enrich, image
+│   │   ├── ai/               # chat, describe, categorize, enrich, image, health
 │   │   └── prayer-times/     # Aladhan API proxy
 │   ├── layout.tsx            # Root layout with theme provider
 │   ├── page.tsx              # Main page with 6 tabs

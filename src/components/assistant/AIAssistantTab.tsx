@@ -3,10 +3,14 @@
 import * as React from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
+  AlertTriangle,
   Bot,
+  CheckCircle2,
+  ChevronDown,
   Eraser,
   Globe,
   Image as ImageIcon,
+  RefreshCw,
   Send,
   Sparkles,
   Square,
@@ -28,7 +32,7 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import type { ChatMessage, Place } from "@/lib/types";
+import type { AIHealthReport, ChatMessage, Place } from "@/lib/types";
 import { AIDescribeDialog } from "./AIDescribeDialog";
 import { AICategorizeDialog } from "./AICategorizeDialog";
 import { AIEnrichDialog } from "./AIEnrichDialog";
@@ -281,6 +285,50 @@ export function AIAssistantTab() {
     const sel = places.find((p) => selectedIds.includes(p.id));
     return sel ?? places[0] ?? null;
   }, [places, selectedIds]);
+
+  // ------------------------------------------------------------------
+  //  AI service self-check (GET /api/ai/health)
+  // ------------------------------------------------------------------
+  const [health, setHealth] = React.useState<AIHealthReport | null>(null);
+  const [healthChecking, setHealthChecking] = React.useState(false);
+  const [healthExpanded, setHealthExpanded] = React.useState(false);
+
+  const runHealthCheck = React.useCallback(async () => {
+    setHealthChecking(true);
+    try {
+      const res = await fetch("/api/ai/health", { cache: "no-store" });
+      if (!res.ok) throw new Error(`Status ${res.status}`);
+      const data = (await res.json()) as AIHealthReport;
+      setHealth(data);
+      setHealthExpanded(!data.ok);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setHealth({
+        ok: false,
+        source: "none",
+        configured: {
+          baseUrl: false,
+          apiKey: false,
+          token: false,
+          chatId: false,
+          userId: false,
+          model: false,
+        },
+        blobConfigured: false,
+        test: { ok: false, latencyMs: 0, error: `Self-check failed: ${message}` },
+        hints: [],
+      });
+      setHealthExpanded(true);
+    } finally {
+      setHealthChecking(false);
+    }
+  }, []);
+
+  // Run once when the tab mounts — surfaces deployment issues immediately
+  // instead of letting the first chat question fail with a vague message.
+  React.useEffect(() => {
+    void runHealthCheck();
+  }, [runHealthCheck]);
 
   // Follow new content, but only when the user is already near the bottom —
   // never yank the log away from someone reading older messages.
@@ -552,6 +600,119 @@ export function AIAssistantTab() {
         </CardHeader>
 
         <CardContent className="space-y-4">
+          {/* AI service self-check banner */}
+          <div
+            role="status"
+            aria-live="polite"
+            className={cn(
+              "flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border px-3 py-2 text-xs",
+              health?.ok
+                ? "border-primary/20 bg-primary/5"
+                : "border-amber-600/30 bg-amber-600/5 dark:border-amber-400/30 dark:bg-amber-400/5"
+            )}
+          >
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              {healthChecking ? (
+                <RefreshCw
+                  className="size-3.5 animate-spin text-muted-foreground"
+                  aria-hidden="true"
+                />
+              ) : health?.ok ? (
+                <CheckCircle2 className="size-3.5 text-primary" aria-hidden="true" />
+              ) : (
+                <AlertTriangle
+                  className="size-3.5 text-amber-600 dark:text-amber-400"
+                  aria-hidden="true"
+                />
+              )}
+              {healthChecking
+                ? "Checking AI service…"
+                : health?.ok
+                  ? "AI service connected"
+                  : "AI service needs attention"}
+            </span>
+            {health?.ok && typeof health.test.latencyMs === "number" && (
+              <span className="text-muted-foreground">
+                self-check {health.test.latencyMs} ms
+              </span>
+            )}
+            {!health?.ok && health?.test?.error && (
+              <span
+                className="min-w-0 flex-1 truncate text-muted-foreground"
+                title={health.test.error}
+              >
+                {health.test.error}
+              </span>
+            )}
+            <span className="ml-auto flex items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={runHealthCheck}
+                disabled={healthChecking}
+                className="h-7 gap-1 px-2 text-muted-foreground hover:text-foreground"
+                aria-label="Re-run AI self-check"
+              >
+                <RefreshCw
+                  className={cn("size-3.5", healthChecking && "animate-spin")}
+                  aria-hidden="true"
+                />
+                Re-check
+              </Button>
+              {!health?.ok && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setHealthExpanded((v) => !v)}
+                  className="h-7 gap-1 px-2 text-muted-foreground hover:text-foreground"
+                  aria-expanded={healthExpanded}
+                  aria-controls="ai-health-details"
+                  aria-label="Toggle AI setup help"
+                >
+                  <ChevronDown
+                    className={cn(
+                      "size-3.5 transition-transform",
+                      healthExpanded && "rotate-180"
+                    )}
+                    aria-hidden="true"
+                  />
+                  {healthExpanded ? "Hide help" : "How to fix"}
+                </Button>
+              )}
+            </span>
+          </div>
+
+          {healthExpanded && health && !health.ok && (
+            <div
+              id="ai-health-details"
+              className="space-y-2 rounded-lg border border-amber-600/30 bg-amber-600/5 p-3 text-xs leading-relaxed dark:border-amber-400/30 dark:bg-amber-400/5"
+            >
+              {health.hints.length > 0 ? (
+                <ul className="list-disc space-y-1.5 pl-4">
+                  {health.hints.map((h, i) => (
+                    <li key={i}>{h}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p>{health.test.error ?? "The AI service is not reachable."}</p>
+              )}
+              <p className="text-muted-foreground">
+                Values for all <code className="rounded bg-muted px-1">ZAI_*</code>{" "}
+                variables live in the{" "}
+                <code className="rounded bg-muted px-1">.z-ai-config</code> file
+                inside your Z.ai Code environment — run{" "}
+                <code className="rounded bg-muted px-1">cat ~/.z-ai-config</code>{" "}
+                or{" "}
+                <code className="rounded bg-muted px-1">cat /etc/.z-ai-config</code>{" "}
+                there. After changing Vercel environment variables, redeploy the
+                project, then re-run this check. Full details:{" "}
+                <code className="rounded bg-muted px-1">GET /api/ai/health</code>.
+              </p>
+            </div>
+          )}
+
           {/* Suggestion chips */}
           <div className="flex flex-wrap gap-2">
             {SUGGESTIONS.map((s) => (

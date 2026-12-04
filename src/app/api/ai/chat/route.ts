@@ -53,6 +53,7 @@ function streamChatResponse(
       signal.addEventListener("abort", onAbort, { once: true });
 
       let buffer = "";
+      let emitted = false; // any delta frame sent? drives the empty-reply error
       try {
         let done = false;
         while (!done) {
@@ -89,7 +90,10 @@ function streamChatResponse(
               // Plain-text chunk (non-SSE upstream) — treat as literal text.
               text = payload;
             }
-            if (text) send({ type: "delta", text });
+            if (text) {
+              send({ type: "delta", text });
+              emitted = true;
+            }
           }
         }
 
@@ -105,6 +109,7 @@ function streamChatResponse(
               const raw = parsed?.choices?.[0]?.delta?.content;
               if (typeof raw === "string" && raw) {
                 send({ type: "delta", text: raw });
+                emitted = true;
               }
             } catch {
               // ignore malformed trailing frame
@@ -112,7 +117,18 @@ function streamChatResponse(
           }
         }
 
-        send({ type: "done" });
+        if (emitted) {
+          send({ type: "done" });
+        } else {
+          // Zero content frames arrived. Almost always an upstream auth/config
+          // problem (e.g. "missing X-Token header" wrapped in a 200 response) —
+          // report it instead of ending silently with an empty assistant turn.
+          send({
+            type: "error",
+            message:
+              "The AI service returned an empty response. This usually indicates an authentication or configuration problem — open the AI self-check at the top of this tab (or GET /api/ai/health) for details.",
+          });
+        }
         close();
       } catch (err) {
         send({

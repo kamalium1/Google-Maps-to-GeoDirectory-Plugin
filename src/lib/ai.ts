@@ -5,7 +5,7 @@ import fs from "fs/promises";
 import os from "os";
 import path from "path";
 import ZAI from "z-ai-web-dev-sdk";
-import type { Place, ChatMessage } from "./types";
+import type { AIHealthReport, Place, ChatMessage } from "./types";
 
 /**
  * The SDK loads a `.z-ai-config` JSON file from cwd → home → /etc.
@@ -20,6 +20,54 @@ const ENV_CONFIG = {
   token: process.env.ZAI_TOKEN,
 };
 
+/**
+ * Optional model override (ZAI_MODEL), sent with every chat request.
+ * Not needed on the Z.ai endpoint (auto-selects a model — verified), but
+ * REQUIRED on OpenAI-compatible endpoints such as
+ * https://api.z.ai/api/paas/v4, which reject requests without `model`.
+ */
+const CHAT_MODEL = process.env.ZAI_MODEL || undefined;
+
+/** Inject the model override into chat request params when configured. */
+function chatParams<T extends object>(params: T): T {
+  return CHAT_MODEL ? { ...params, model: CHAT_MODEL } : params;
+}
+
+/** Set to true when the SDK config was bootstrapped from env vars — lets the
+ *  health check report the *effective* config source accurately. */
+let bootstrappedFromEnv = false;
+
+/**
+ * Extract the assistant reply from a chat completion JSON body.
+ * Some Z.ai gateways report failures inside a HTTP-200 envelope, e.g.
+ * `{"error":"missing X-Token header"}` — surface those as real errors
+ * instead of silently degrading into an empty reply.
+ */
+function extractChatContent(json: unknown): string {
+  const obj = json as {
+    choices?: { message?: { content?: unknown } }[];
+    error?: unknown;
+    message?: unknown;
+  };
+  const content = obj?.choices?.[0]?.message?.content;
+  if (typeof content === "string") return content;
+
+  const err = obj?.error;
+  if (typeof err === "string" && err) {
+    throw new Error(`The AI API returned an error: ${err}`);
+  }
+  if (err && typeof err === "object") {
+    const m = (err as { message?: unknown }).message;
+    if (typeof m === "string" && m) {
+      throw new Error(`The AI API returned an error: ${m}`);
+    }
+  }
+  if (typeof obj?.message === "string" && obj.message && !obj?.choices) {
+    throw new Error(`The AI API returned an error: ${obj.message}`);
+  }
+  return "";
+}
+
 /** Typed error raised when the AI service is not (or badly) configured.
  *  API routes translate this into a 503 with an actionable message. */
 export class AIConfigError extends Error {
@@ -31,7 +79,7 @@ export class AIConfigError extends Error {
 }
 
 export const AI_NOT_CONFIGURED_HINT =
-  "AI features are not configured on this deployment. Set the ZAI_BASE_URL and ZAI_API_KEY environment variables (see the 'Deploying to Vercel' section of the README), or create a .z-ai-config file for local development.";
+  "AI features are not configured on this deployment. Set the ZAI_BASE_URL, ZAI_API_KEY and ZAI_TOKEN environment variables (see the 'Deploying to Vercel' section of the README — all three values are in your .z-ai-config file), or create a .z-ai-config file for local development.";
 
 /** Write a `.z-ai-config` file from env vars to a location the SDK can find.
  *  Tries: home dir → cwd → /tmp (+ chdir, for serverless). Returns false when
@@ -64,6 +112,7 @@ async function writeEnvConfigFile(): Promise<boolean> {
   try {
     await fs.writeFile(tmpCandidate, json, "utf8");
     process.chdir("/tmp");
+    bootstrappedFromEnv = true;
     return true;
   } catch {
     return false;
@@ -153,12 +202,14 @@ export async function aiChat(
 ): Promise<string> {
   const zai = await getZAI();
 
-  const res = await zai.chat.completions.create({
-    messages: buildChatMessages(history, places),
-    temperature: 0.5,
-    max_tokens: 600,
-  });
-  return res.choices?.[0]?.message?.content ?? "";
+  const res = await zai.chat.completions.create(
+    chatParams({
+      messages: buildChatMessages(history, places),
+      temperature: 0.5,
+      max_tokens: 600,
+    })
+  );
+  return extractChatContent(res);
 }
 
 /**
@@ -174,12 +225,14 @@ export async function aiChatStream(
 ): Promise<ReadableStream<Uint8Array>> {
   const zai = await getZAI();
 
-  const res: unknown = await zai.chat.completions.create({
-    messages: buildChatMessages(history, places),
-    temperature: 0.5,
-    max_tokens: 600,
-    stream: true,
-  });
+  const res: unknown = await zai.chat.completions.create(
+    chatParams({
+      messages: buildChatMessages(history, places),
+      temperature: 0.5,
+      max_tokens: 600,
+      stream: true,
+    })
+  );
 
   if (
     typeof res === "object" &&
@@ -189,9 +242,10 @@ export async function aiChatStream(
     return res as ReadableStream<Uint8Array>;
   }
 
-  // Non-streaming JSON fallback — wrap it as one delta frame + [DONE].
-  const json = res as { choices?: { message?: { content?: string } }[] };
-  const text = json?.choices?.[0]?.message?.content ?? "";
+  // Non-streaming JSON — may be a genuine completion or an error envelope
+  // ("missing X-Token header" etc. wrapped in HTTP 200); extractChatContent
+  // throws for the latter so callers see the real reason.
+  const text = extractChatContent(res);
   const encoder = new TextEncoder();
   const payload =
     `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n` +
@@ -223,22 +277,24 @@ export async function aiDescribePlace(place: Place): Promise<string> {
     .filter(Boolean)
     .join("\n");
 
-  const res = await zai.chat.completions.create({
-    messages: [
-      {
-        role: "system",
-        content:
-          "You write engaging, accurate place descriptions for a directory website. Write 2-3 warm sentences (60-90 words). Do not invent facts not implied by the data; if data is thin, keep it general and welcoming. No headings, no markdown, just the prose.",
-      },
-      {
-        role: "user",
-        content: `Write a directory description based on these facts:\n${facts}`,
-      },
-    ],
-    temperature: 0.7,
-    max_tokens: 220,
-  });
-  return (res.choices?.[0]?.message?.content ?? "").trim();
+  const res = await zai.chat.completions.create(
+    chatParams({
+      messages: [
+        {
+          role: "system",
+          content:
+            "You write engaging, accurate place descriptions for a directory website. Write 2-3 warm sentences (60-90 words). Do not invent facts not implied by the data; if data is thin, keep it general and welcoming. No headings, no markdown, just the prose.",
+        },
+        {
+          role: "user",
+          content: `Write a directory description based on these facts:\n${facts}`,
+        },
+      ],
+      temperature: 0.7,
+      max_tokens: 220,
+    })
+  );
+  return extractChatContent(res).trim();
 }
 
 /** Assign a single best-fit category label to each place. */
@@ -252,23 +308,25 @@ export async function aiCategorizePlaces(
     .map((p, i) => `${i + 1}. ${p.title} | ${p.categories?.join(", ") ?? ""} | ${p.city ?? ""}`)
     .join("\n");
 
-  const res = await zai.chat.completions.create({
-    messages: [
-      {
-        role: "system",
-        content:
-          "You normalize place categories. For each place pick ONE concise category label from common directory categories (e.g. Mosque, Islamic Centre, Restaurant, Cafe, Clinic, School, Shop, Attraction, Hotel, Service). Reply ONLY with a JSON object mapping the 1-based index (as a string key) to the chosen label. No prose.",
-      },
-      {
-        role: "user",
-        content: `Places:\n${list}\n\nReturn JSON like {"1":"Mosque","2":"Islamic Centre"}`,
-      },
-    ],
-    temperature: 0.2,
-    max_tokens: 500,
-  });
+  const res = await zai.chat.completions.create(
+    chatParams({
+      messages: [
+        {
+          role: "system",
+          content:
+            "You normalize place categories. For each place pick ONE concise category label from common directory categories (e.g. Mosque, Islamic Centre, Restaurant, Cafe, Clinic, School, Shop, Attraction, Hotel, Service). Reply ONLY with a JSON object mapping the 1-based index (as a string key) to the chosen label. No prose.",
+        },
+        {
+          role: "user",
+          content: `Places:\n${list}\n\nReturn JSON like {"1":"Mosque","2":"Islamic Centre"}`,
+        },
+      ],
+      temperature: 0.2,
+      max_tokens: 500,
+    })
+  );
 
-  const raw = (res.choices?.[0]?.message?.content ?? "").trim();
+  const raw = extractChatContent(res).trim();
   // extract first {...} block
   const match = raw.match(/\{[\s\S]*\}/);
   if (!match) return {};
@@ -283,4 +341,153 @@ export async function aiCategorizePlaces(
   } catch {
     return {};
   }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Health check / self-diagnostics                                    */
+/* ------------------------------------------------------------------ */
+
+/** Read the .z-ai-config file the SDK would find (without initializing). */
+async function peekConfigFile(): Promise<Record<string, unknown> | null> {
+  const candidates = [
+    path.join(process.cwd(), ".z-ai-config"),
+    path.join(os.homedir(), ".z-ai-config"),
+    "/etc/.z-ai-config",
+  ];
+  for (const p of candidates) {
+    try {
+      const raw = await fs.readFile(p, "utf8");
+      const cfg = JSON.parse(raw) as Record<string, unknown>;
+      if (typeof cfg.baseUrl === "string" && typeof cfg.apiKey === "string") {
+        return cfg;
+      }
+    } catch {
+      // missing or invalid — try the next location
+    }
+  }
+  return null;
+}
+
+/** Map an upstream error message to a concrete setup hint (or null). */
+function hintForError(message: string): string | null {
+  const m = message.toLowerCase();
+  if (m.includes("x-token")) {
+    return 'Set the ZAI_TOKEN environment variable. The Z.ai API rejects requests without the session token ("missing X-Token header"). Copy it, together with ZAI_API_KEY and ZAI_BASE_URL, from the .z-ai-config file in your Z.ai Code environment (run: cat ~/.z-ai-config or cat /etc/.z-ai-config).';
+  }
+  if (m.includes("x-chat-id")) {
+    return "Set the ZAI_CHAT_ID environment variable (copy the chatId value from your .z-ai-config file).";
+  }
+  if (
+    m.includes("model") &&
+    (m.includes("required") || m.includes("missing") || m.includes("empty"))
+  ) {
+    return 'Your endpoint requires an explicit model. Set ZAI_MODEL (e.g. "glm-4.6") — needed for OpenAI-compatible endpoints such as https://api.z.ai/api/paas/v4, not needed on the Z.ai endpoint.';
+  }
+  if (
+    m.includes("401") ||
+    m.includes("403") ||
+    m.includes("unauthorized") ||
+    m.includes("forbidden")
+  ) {
+    return "Authentication failed — double-check the ZAI_API_KEY and ZAI_TOKEN values in your Vercel environment variables (no extra quotes or whitespace), then redeploy.";
+  }
+  if (m.includes("404") || m.includes("not found")) {
+    return "The chat endpoint was not found — check ZAI_BASE_URL: it must match the baseUrl value in your .z-ai-config file (no stray trailing slash or extra path).";
+  }
+  if (
+    m.includes("enotfound") ||
+    m.includes("getaddrinfo") ||
+    m.includes("fetch failed") ||
+    m.includes("econnrefused")
+  ) {
+    return "Could not reach the AI endpoint — verify ZAI_BASE_URL (host and /v1-style prefix) and that the host is reachable from your deployment.";
+  }
+  return null;
+}
+
+/**
+ * AI service self-check: reports which config values are present (booleans
+ * only — never secret values), makes a tiny live chat request, and returns
+ * actionable hints for the most common failure modes.
+ */
+export async function getAIHealth(): Promise<AIHealthReport> {
+  const envBase = !!ENV_CONFIG.baseUrl && !!ENV_CONFIG.apiKey;
+  const fileCfg = await peekConfigFile();
+
+  // Effective source: env bootstrap wins once we wrote the file from env
+  // vars; a pre-existing file wins when the SDK found one directly.
+  let source: "env" | "file" | "none";
+  let eff: Record<string, unknown> | null;
+  if (bootstrappedFromEnv && envBase) {
+    source = "env";
+    eff = ENV_CONFIG as unknown as Record<string, unknown>;
+  } else if (fileCfg) {
+    source = "file";
+    eff = fileCfg;
+  } else if (envBase) {
+    source = "env";
+    eff = ENV_CONFIG as unknown as Record<string, unknown>;
+  } else {
+    source = "none";
+    eff = null;
+  }
+
+  const isStr = (v: unknown) => typeof v === "string" && v.length > 0;
+  const report: AIHealthReport = {
+    ok: false,
+    source,
+    configured: {
+      baseUrl: isStr(eff?.baseUrl),
+      apiKey: isStr(eff?.apiKey),
+      token: isStr(eff?.token),
+      chatId: isStr(eff?.chatId),
+      userId: isStr(eff?.userId),
+      model: isStr(CHAT_MODEL),
+    },
+    blobConfigured: !!process.env.BLOB_READ_WRITE_TOKEN,
+    test: { ok: false, latencyMs: 0 },
+    hints: [],
+  };
+
+  if (source === "none") {
+    report.test.error = AI_NOT_CONFIGURED_HINT;
+    report.hints.push(
+      "Set ZAI_BASE_URL, ZAI_API_KEY and ZAI_TOKEN in your Vercel project's environment variables (all three values are in the .z-ai-config file of your Z.ai Code environment), then redeploy."
+    );
+    return report;
+  }
+
+  const started = Date.now();
+  try {
+    const zai = await getZAI();
+    const res = await zai.chat.completions.create(
+      chatParams({
+        messages: [{ role: "user", content: "Reply with the single word: OK" }],
+        max_tokens: 8,
+        temperature: 0,
+      })
+    );
+    const reply = extractChatContent(res);
+    report.test = {
+      ok: true,
+      latencyMs: Date.now() - started,
+      reply: reply.slice(0, 80),
+    };
+    report.ok = true;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    report.test = {
+      ok: false,
+      latencyMs: Date.now() - started,
+      error: message.slice(0, 500),
+    };
+    const hint = hintForError(message);
+    if (hint) report.hints.push(hint);
+    if (source === "env" && !ENV_CONFIG.token && !hint) {
+      report.hints.push(
+        "Your env-based config has no ZAI_TOKEN. The Z.ai API usually requires it — copy the token value from your .z-ai-config file and add it to your Vercel environment variables, then redeploy."
+      );
+    }
+  }
+  return report;
 }

@@ -89,7 +89,14 @@ export async function POST(req: Request) {
         { status: 503 }
       );
     }
-    const error = err instanceof Error ? err.message : String(err);
+    let error = err instanceof Error ? err.message : String(err);
+    // The SDK throws this TypeError when the image API answers HTTP 200 with
+    // an error envelope (e.g. auth problems) instead of image data — translate
+    // it into something the user can act on.
+    if (error.includes("reading 'map'") || error.includes("reading 'data'")) {
+      error =
+        "The image service returned an unexpected response — usually an authentication problem (missing ZAI_TOKEN) or a plan limitation. Run the AI self-check in the AI Assistant tab (or GET /api/ai/health) for details.";
+    }
     return Response.json({ error }, { status: 500 });
   }
 }

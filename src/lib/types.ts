@@ -106,3 +106,26 @@ export interface QualityCheck {
   hasImage: boolean;
   score: number; // 0..100
 }
+
+/** Result of GET /api/ai/health — AI service self-check (never exposes secrets). */
+export interface AIHealthReport {
+  ok: boolean;
+  /** Where the effective SDK config comes from. */
+  source: "env" | "file" | "none";
+  configured: {
+    baseUrl: boolean;
+    apiKey: boolean;
+    token: boolean;
+    chatId: boolean;
+    userId: boolean;
+    model: boolean;
+  };
+  blobConfigured: boolean;
+  test: {
+    ok: boolean;
+    latencyMs: number;
+    reply?: string;
+    error?: string;
+  };
+  hints: string[];
+}
