@@ -212,3 +212,23 @@
 .leaflet-bar a {
   color: oklch(0.3 0.06 165);
 }
+
+/* Streaming caret shown in the AI chat while a reply is being generated */
+.stream-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 3px;
+  vertical-align: -0.125em;
+  background: currentColor;
+  animation: stream-caret-blink 1s step-end infinite;
+}
+@keyframes stream-caret-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}

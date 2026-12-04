@@ -7,9 +7,9 @@ import {
   Eraser,
   Globe,
   Image as ImageIcon,
-  Loader2,
   Send,
   Sparkles,
+  Square,
   Tags,
   User,
   FileText,
@@ -145,7 +145,13 @@ interface AIToolButton {
 /*  Message bubble                                                     */
 /* ------------------------------------------------------------------ */
 
-function MessageBubble({ msg }: { msg: ChatMessage }) {
+function MessageBubble({
+  msg,
+  caret,
+}: {
+  msg: ChatMessage;
+  caret?: boolean;
+}) {
   const isUser = msg.role === "user";
   const isError = msg.role === "assistant" && msg.content.startsWith("[error]");
   return (
@@ -187,7 +193,13 @@ function MessageBubble({ msg }: { msg: ChatMessage }) {
         ) : (
           <div className="prose prose-sm max-w-none break-words text-sm leading-relaxed">
             {renderMarkdownLite(msg.content)}
+            {caret && <span className="stream-caret" aria-hidden="true" />}
           </div>
+        )}
+        {msg.stopped && (
+          <p className="mt-1 text-[11px] italic text-muted-foreground">
+            — response stopped —
+          </p>
         )}
       </div>
       {isUser && (
@@ -249,6 +261,10 @@ export function AIAssistantTab() {
   const [messages, setMessages] = React.useState<ChatMessage[]>([WELCOME]);
   const [input, setInput] = React.useState("");
   const [loading, setLoading] = React.useState(false);
+  /** Id of the assistant message currently streaming — null while waiting
+   *  for the first token or when idle. Drives caret + typing indicator. */
+  const [streamingId, setStreamingId] = React.useState<string | null>(null);
+  const abortRef = React.useRef<AbortController | null>(null);
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
 
@@ -266,10 +282,13 @@ export function AIAssistantTab() {
     return sel ?? places[0] ?? null;
   }, [places, selectedIds]);
 
-  // Auto-scroll to bottom on new messages / loading.
+  // Follow new content, but only when the user is already near the bottom —
+  // never yank the log away from someone reading older messages.
   React.useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    if (nearBottom) el.scrollTo({ top: el.scrollHeight });
   }, [messages, loading]);
 
   const send = React.useCallback(
@@ -287,55 +306,174 @@ export function AIAssistantTab() {
       setMessages(history);
       setInput("");
       setLoading(true);
+      setStreamingId(null);
+
+      const controller = new AbortController();
+      abortRef.current = controller;
+      // The streaming assistant message id — tracked locally (state closures
+      // go stale across frames) and mirrored to `streamingId` for rendering.
+      let assistantId: string | null = null;
+
+      const appendAssistant = (content: string) => {
+        const id = newId();
+        setMessages((prev) => [
+          ...prev,
+          {
+            id,
+            role: "assistant",
+            content,
+            createdAt: new Date().toISOString(),
+          },
+        ]);
+        return id;
+      };
+
       try {
         const res = await fetch("/api/ai/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ messages: history, places }),
+          body: JSON.stringify({ messages: history, places, stream: true }),
+          signal: controller.signal,
         });
+
         if (!res.ok) {
           const t = await res.text().catch(() => "");
-          throw new Error(
-            `Status ${res.status}${t ? `: ${t.slice(0, 200)}` : ""}`
+          let errMsg = `Status ${res.status}`;
+          try {
+            const parsed = JSON.parse(t) as { error?: string };
+            if (parsed?.error) errMsg = parsed.error;
+            else if (t) errMsg += `: ${t.slice(0, 200)}`;
+          } catch {
+            if (t) errMsg += `: ${t.slice(0, 200)}`;
+          }
+          throw new Error(errMsg);
+        }
+
+        const contentType = res.headers.get("content-type") ?? "";
+
+        if (res.body && contentType.includes("text/event-stream")) {
+          // Server-sent events: data: {"type":"delta","text":…} frames.
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buf = "";
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buf += decoder.decode(value, { stream: true });
+
+            let nl: number;
+            while ((nl = buf.indexOf("\n")) !== -1) {
+              const line = buf.slice(0, nl).trim();
+              buf = buf.slice(nl + 1);
+              if (!line.startsWith("data:")) continue;
+              const payload = line.slice(5).trim();
+              if (!payload) continue;
+
+              let frame: { type?: string; text?: string; message?: string };
+              try {
+                frame = JSON.parse(payload);
+              } catch {
+                continue;
+              }
+
+              if (
+                frame.type === "delta" &&
+                typeof frame.text === "string" &&
+                frame.text
+              ) {
+                const chunk = frame.text;
+                if (!assistantId) {
+                  assistantId = newId();
+                  const id = assistantId;
+                  setStreamingId(id);
+                  setMessages((prev) => [
+                    ...prev,
+                    {
+                      id,
+                      role: "assistant",
+                      content: chunk,
+                      createdAt: new Date().toISOString(),
+                    },
+                  ]);
+                } else {
+                  const id = assistantId;
+                  setMessages((prev) =>
+                    prev.map((m) =>
+                      m.id === id ? { ...m, content: m.content + chunk } : m
+                    )
+                  );
+                }
+              } else if (frame.type === "error") {
+                throw new Error(frame.message || "The AI stream failed.");
+              }
+              // "done" frames end the stream server-side; the reader hits
+              // EOF right after — nothing to do here.
+            }
+          }
+        } else {
+          // Non-streaming fallback (proxy stripped SSE, older deployment).
+          const data = (await res.json()) as { reply?: string };
+          const reply =
+            typeof data.reply === "string" && data.reply.trim().length > 0
+              ? data.reply.trim()
+              : "Sorry, I couldn't generate a response. Please try again.";
+          appendAssistant(reply);
+        }
+
+        // Stream ended. If nothing ever arrived, say so instead of silence.
+        if (!assistantId) {
+          appendAssistant(
+            "Sorry, I couldn't generate a response. Please try again."
           );
         }
-        const data = (await res.json()) as { reply?: string };
-        const reply =
-          typeof data.reply === "string" && data.reply.trim().length > 0
-            ? data.reply.trim()
-            : "Sorry, I couldn't generate a response. Please try again.";
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: newId(),
-            role: "assistant",
-            content: reply,
-            createdAt: new Date().toISOString(),
-          },
-        ]);
       } catch (err) {
-        const msg =
-          err instanceof Error ? err.message : "Failed to reach the AI service.";
-        toast({
-          variant: "destructive",
-          title: "AI request failed",
-          description: msg,
-        });
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: newId(),
-            role: "assistant",
-            content: `[error] I couldn't complete that request. ${msg}`,
-            createdAt: new Date().toISOString(),
-          },
-        ]);
+        if (controller.signal.aborted) {
+          // User pressed Stop — keep whatever partial text arrived.
+          if (assistantId) {
+            const id = assistantId;
+            setMessages((prev) =>
+              prev.map((m) => (m.id === id ? { ...m, stopped: true } : m))
+            );
+            toast({
+              title: "Generation stopped",
+              description: "The partial reply was kept.",
+            });
+          } else {
+            toast({ title: "Generation stopped" });
+          }
+        } else {
+          const msg =
+            err instanceof Error
+              ? err.message
+              : "Failed to reach the AI service.";
+          toast({
+            variant: "destructive",
+            title: "AI request failed",
+            description: msg,
+          });
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: newId(),
+              role: "assistant",
+              content: `[error] I couldn't complete that request. ${msg}`,
+              createdAt: new Date().toISOString(),
+            },
+          ]);
+        }
       } finally {
+        abortRef.current = null;
+        setStreamingId(null);
         setLoading(false);
       }
     },
     [loading, messages, places, toast]
   );
+
+  const stop = React.useCallback(() => {
+    abortRef.current?.abort();
+  }, []);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -442,10 +580,14 @@ export function AIAssistantTab() {
           >
             <AnimatePresence initial={false}>
               {messages.map((m) => (
-                <MessageBubble key={m.id} msg={m} />
+                <MessageBubble
+                  key={m.id}
+                  msg={m}
+                  caret={streamingId === m.id}
+                />
               ))}
             </AnimatePresence>
-            {loading && <TypingIndicator />}
+            {loading && !streamingId && <TypingIndicator />}
             {messages.length === 1 && !loading && (
               <p className="mt-2 text-center text-xs text-muted-foreground">
                 Tip: press{" "}
@@ -470,30 +612,39 @@ export function AIAssistantTab() {
               onKeyDown={handleKeyDown}
               placeholder="Ask Diriya AI… (e.g. list the top 5 rated places)"
               rows={1}
-              disabled={loading}
               aria-label="Message Diriya AI"
               className="min-h-11 max-h-40 flex-1 resize-none"
             />
             <Button
               type="button"
-              onClick={() => send(input)}
-              disabled={loading || input.trim().length === 0}
-              className="h-11 gap-2 bg-gradient-to-br from-primary to-chart-2 text-primary-foreground shadow-sm hover:opacity-95"
-              aria-label="Send message"
+              variant={loading ? "outline" : "default"}
+              onClick={loading ? stop : () => send(input)}
+              disabled={loading ? false : input.trim().length === 0}
+              className={cn(
+                "h-11 gap-2 shadow-sm",
+                loading
+                  ? "border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  : "bg-gradient-to-br from-primary to-chart-2 text-primary-foreground hover:opacity-95"
+              )}
+              aria-label={loading ? "Stop generating" : "Send message"}
             >
               {loading ? (
-                <Loader2 className="size-4 animate-spin" />
+                <Square className="size-4 fill-current" aria-hidden="true" />
               ) : (
-                <Send className="size-4" />
+                <Send className="size-4" aria-hidden="true" />
               )}
-              <span className="hidden sm:inline">Send</span>
+              <span className="hidden sm:inline">
+                {loading ? "Stop" : "Send"}
+              </span>
             </Button>
           </div>
 
           <div className="flex items-center justify-between">
             <p className="text-xs text-muted-foreground">
               {loading
-                ? "Thinking…"
+                ? streamingId
+                  ? "Streaming reply — press Stop to interrupt."
+                  : "Thinking…"
                 : `${messages.length} message${
                     messages.length === 1 ? "" : "s"
                   } in this conversation`}

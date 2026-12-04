@@ -21,8 +21,8 @@ a printable report).
   exploration.
 
 ### AI (powered by Z.ai)
-- **AI Assistant chatbot** — ask questions about your dataset; the assistant
-  reasons over the actual scraped places.
+- **AI Assistant chatbot** — streaming (SSE) replies with a Stop button; the
+  assistant reasons over the actual scraped places.
 - **AI description generator** — generate rich, marketing-friendly
   descriptions for each place.
 - **AI auto-categorization** — let the LLM assign a directory category to each

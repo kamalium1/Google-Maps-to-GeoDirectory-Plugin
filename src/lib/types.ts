@@ -69,6 +69,8 @@ export interface ChatMessage {
   role: "user" | "assistant" | "system";
   content: string;
   createdAt: string;
+  /** Client-only marker: this reply was interrupted via the Stop button. */
+  stopped?: boolean;
 }
 
 /** Shape of a single Apify Google Places result item (subset we use). */

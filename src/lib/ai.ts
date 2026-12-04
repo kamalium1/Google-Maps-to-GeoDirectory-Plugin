@@ -125,35 +125,83 @@ const SYSTEM_PROMPT = `You are "Diriya", the AI assistant inside a web app that 
 The app is themed around mosques / Islamic places (emerald & teal design) but works for any place type (restaurants, cafes, clinics, etc.).
 Be concise, practical, and friendly. When asked about the data, reason only from the provided JSON context. Suggest concrete next steps (filter, edit, export). Keep answers under ~180 words unless the user asks for detail.`;
 
+/** Shared chat message builder: system prompts + filtered history. */
+function buildChatMessages(
+  history: ChatMessage[],
+  places: Place[]
+): { role: "system" | "user" | "assistant"; content: string }[] {
+  const context = placesToContext(places);
+  return [
+    { role: "system", content: SYSTEM_PROMPT },
+    {
+      role: "system",
+      content: `Current working dataset (JSON context):\n${context}`,
+    },
+    ...history
+      .filter((m) => m.role !== "system")
+      .map((m) => ({
+        role: m.role as "user" | "assistant",
+        content: m.content,
+      })),
+  ];
+}
+
 /** Non-streaming chat completion. Returns assistant text. */
 export async function aiChat(
   history: ChatMessage[],
   places: Place[]
 ): Promise<string> {
   const zai = await getZAI();
-  const context = placesToContext(places);
-
-  const messages: { role: "system" | "user" | "assistant"; content: string }[] =
-    [
-      { role: "system", content: SYSTEM_PROMPT },
-      {
-        role: "system",
-        content: `Current working dataset (JSON context):\n${context}`,
-      },
-      ...history
-        .filter((m) => m.role !== "system")
-        .map((m) => ({
-          role: m.role as "user" | "assistant",
-          content: m.content,
-        })),
-    ];
 
   const res = await zai.chat.completions.create({
-    messages,
+    messages: buildChatMessages(history, places),
     temperature: 0.5,
     max_tokens: 600,
   });
   return res.choices?.[0]?.message?.content ?? "";
+}
+
+/**
+ * Streaming chat completion. Returns the upstream SSE ReadableStream
+ * (OpenAI-style `data:` frames carrying choices[0].delta.content).
+ * If the upstream ignores `stream: true` and answers plain JSON, the JSON
+ * reply is wrapped into a synthesized single-frame stream so callers only
+ * ever have to deal with one shape.
+ */
+export async function aiChatStream(
+  history: ChatMessage[],
+  places: Place[]
+): Promise<ReadableStream<Uint8Array>> {
+  const zai = await getZAI();
+
+  const res: unknown = await zai.chat.completions.create({
+    messages: buildChatMessages(history, places),
+    temperature: 0.5,
+    max_tokens: 600,
+    stream: true,
+  });
+
+  if (
+    typeof res === "object" &&
+    res !== null &&
+    typeof (res as ReadableStream<Uint8Array>).getReader === "function"
+  ) {
+    return res as ReadableStream<Uint8Array>;
+  }
+
+  // Non-streaming JSON fallback — wrap it as one delta frame + [DONE].
+  const json = res as { choices?: { message?: { content?: string } }[] };
+  const text = json?.choices?.[0]?.message?.content ?? "";
+  const encoder = new TextEncoder();
+  const payload =
+    `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n` +
+    "data: [DONE]\n\n";
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode(payload));
+      controller.close();
+    },
+  });
 }
 
 /** Generate a rich, marketing-friendly description for a single place. */
